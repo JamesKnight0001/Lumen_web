@@ -1,130 +1,102 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Search, FileText, Hash, CornerDownLeft, ArrowUp, ArrowDown, Sparkles } from "lucide-react";
+import { type LucideIcon, Search, BookOpen, Hash, CornerDownLeft, ArrowUp, ArrowDown, Braces, Gauge, Library, Terminal, X } from "lucide-react";
 import { search, type Hit } from "../lib/search";
-import { titleOf } from "../lib/docs";
+import { groupOf, titleOf } from "../lib/docs";
+import "./palette.css";
 
-// Shown before the reader types anything.
-const QUICK: Hit[] = ["start", "basics", "functions", "structs", "stdlib", "running", "ffi", "performance"].map(
-  (slug) => ({ slug, title: titleOf(slug) }),
-);
+const topics: Record<string, LucideIcon> = {
+  start: BookOpen, running: Terminal, basics: Braces, functions: Braces, stdlib: Library, performance: Gauge,
+};
+const quick: Hit[] = Object.keys(topics).map(slug => ({ slug, title: titleOf(slug) }));
 
-export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function CommandPalette({ onClose }: { onClose: () => void }) {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
   const nav = useNavigate();
-  const list = useRef<HTMLDivElement>(null);
-  const hits = useMemo(() => (q.trim() ? search(q) : QUICK), [q]);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const hits = useMemo(() => q.trim() ? search(q) : quick, [q]);
 
-  useEffect(() => setSel(0), [q]);
   useEffect(() => {
-    if (!open) setQ("");
-  }, [open]);
+    const node = dialog.current!;
+    node.showModal();
+    node.querySelector("input")?.focus();
+    return () => node.close();
+  }, []);
 
-  // Keep the selected row visible while arrowing through results.
   useEffect(() => {
-    list.current?.querySelector<HTMLElement>(`[data-i="${sel}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [sel]);
+    dialog.current?.querySelector(`#hit-${sel}`)?.scrollIntoView({ block: "nearest" });
+  }, [sel, hits]);
 
   function go(i: number) {
     const h = hits[i];
     if (!h) return;
-    nav(`/docs/${h.slug}${h.hash ? "#" + h.hash : ""}`);
     onClose();
+    nav(`/docs/${h.slug}${h.hash ? "#" + h.hash : ""}`);
   }
 
   function onKey(e: React.KeyboardEvent) {
-    if (e.key === "ArrowDown") {
+    if (e.nativeEvent.isComposing || !hits.length) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      setSel((s) => Math.min(s + 1, hits.length - 1));
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setSel((s) => Math.max(s - 1, 0));
+      const delta = e.key === "ArrowDown" ? 1 : -1;
+      setSel(i => (i + delta + hits.length) % hits.length);
     } else if (e.key === "Enter") {
       e.preventDefault();
       go(sel);
-    } else if (e.key === "Escape") {
-      onClose();
     }
   }
 
-  if (!open) return null;
   return (
-    <div
-      className="fade fixed inset-0 z-[70] flex items-start justify-center bg-black/55 px-4 pt-[12vh]"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Search documentation"
-    >
-      <div
-        className="pop w-full max-w-xl overflow-hidden rounded-2xl border border-line bg-surface"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center gap-3 border-b border-line px-4">
-          <Search size={18} className="text-brand-ink" />
+    <dialog ref={dialog} className="palette pop" aria-label="Search documentation"
+      onCancel={onClose} onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
+      <div>
+        <div className="palette-banner">
+          <strong>Lumen docs</strong>
+          <button type="button" aria-label="Close search" onClick={onClose}><X size={17}/></button>
+        </div>
+        <div className="query">
+          <Search size={20}/>
           <input
-            autoFocus
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={e => { setQ(e.target.value); setSel(0); }}
             onKeyDown={onKey}
             placeholder="Search pages and headings…"
-            className="w-full bg-transparent py-4 text-[0.95rem] text-fg-strong outline-none placeholder:text-fg-dim"
             aria-label="Search"
+            role="combobox"
+            aria-controls="matches"
+            aria-expanded="true"
+            aria-autocomplete="list"
+            aria-activedescendant={hits.length ? `hit-${sel}` : undefined}
           />
-          <button
-            onClick={onClose}
-            className="rounded-md bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] text-fg-dim hover:text-fg"
-          >
-            ESC
-          </button>
+          {q && <button type="button" aria-label="Clear search" onClick={() => {
+            setQ(""); setSel(0); dialog.current?.querySelector("input")?.focus();
+          }}><X size={16}/></button>}
         </div>
-
-        <div ref={list} className="max-h-[52vh] overflow-y-auto p-2">
-          {!q.trim() && (
-            <p className="flex items-center gap-1.5 px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-widest text-fg-dim">
-              <Sparkles size={12} /> Popular pages
-            </p>
-          )}
-          {q.trim() && hits.length === 0 && (
-            <div className="px-3 py-10 text-center">
-              <p className="text-sm text-fg-muted">No results for “{q}”.</p>
-              <p className="mt-1 text-xs text-fg-dim">Try a keyword like “closure”, “map” or “build”.</p>
-            </div>
-          )}
-          {hits.map((h, i) => (
-            <button
-              key={`${h.slug}-${h.hash ?? "top"}-${i}`}
-              data-i={i}
-              onMouseMove={() => setSel(i)}
-              onClick={() => go(i)}
-              className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors duration-150 ${
-                i === sel ? "bg-brand text-on-brand" : "text-fg-muted"
-              }`}
-            >
-              {h.heading ? (
-                <Hash size={15} className="shrink-0 opacity-60" />
-              ) : (
-                <FileText size={15} className="shrink-0 opacity-80" />
-              )}
-              <span className="truncate font-medium">{h.heading ?? h.title}</span>
-              {h.heading && <span className="ml-auto truncate text-xs opacity-60">{h.title}</span>}
-              {i === sel && !h.heading && <CornerDownLeft size={14} className="ml-auto shrink-0 opacity-70" />}
-            </button>
-          ))}
+        <p className="results-heading" role="status">
+          {q.trim() ? `${hits.length} ${hits.length === 1 ? "result" : "results"}` : "Quick links"}
+        </p>
+        <div id="matches" role="listbox" aria-label="Documentation results">
+          {hits.map((h, i) => {
+            const Icon = h.heading ? Hash : topics[h.slug] ?? BookOpen;
+            return (
+              <div key={i} id={`hit-${i}`} role="option" aria-selected={i === sel}
+                onMouseMove={() => setSel(i)} onClick={() => go(i)}>
+                <Icon size={17}/>
+                <span>{h.heading ?? h.title}</span>
+                <small>{h.heading ? h.title : groupOf(h.slug)}</small>
+                <CornerDownLeft size={15}/>
+              </div>
+            );
+          })}
         </div>
-
-        <div className="flex items-center gap-4 border-t border-line px-4 py-2.5 text-[11px] text-fg-dim">
-          <span className="flex items-center gap-1">
-            <ArrowUp size={12} />
-            <ArrowDown size={12} /> move
-          </span>
-          <span className="flex items-center gap-1">
-            <CornerDownLeft size={12} /> open
-          </span>
-          <span>esc close</span>
-        </div>
+        {!hits.length && <p className="no-hits">Try a topic like “maps”, “build” or “closure”.</p>}
+        <footer>
+          <span><ArrowUp size={13}/><ArrowDown size={13}/> Navigate</span>
+          <span><CornerDownLeft size={13}/> Open</span>
+          <span><kbd>Esc</kbd> Close</span>
+        </footer>
       </div>
-    </div>
+    </dialog>
   );
 }

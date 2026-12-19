@@ -43,16 +43,22 @@ export function Landing() {
         <Aurora />
         <div className="hero-copy">
           <a className="release" href={GITHUB + "/releases/tag/" + VERSION}>
-            <span /> Version {VERSION} <ArrowUpRight size={14}/>
+            <span /> Lumen v{VERSION} <ArrowUpRight size={14}/>
           </a>
           <h1>Lumen<svg aria-hidden="true" viewBox="0 0 500 35">
             <path fill="#ff862d" d="M3 27Q146 -8 478 5L382 9L499 12Q173 15 28 34L83 23Z"/>
           </svg></h1>
-          <p>A lightweight programming language with Python-like syntax and native speed.</p>
+          <p><strong>Write Python-like scripts.</strong> Run them as you write, then compile to a lightweight native binary.</p>
           <div className="hero-actions">
             <Link to="#install" className="action primary"><Download size={18}/> Get Lumen</Link>
             <Link to="/docs/start" className="action secondary"><BookOpen size={18}/> Read docs</Link>
           </div>
+          <Link to="#execution" className="command-trail" aria-label="Compare Lumen run and build commands">
+            <span aria-hidden="true">❯</span>
+            <code>lumen run hello.lm</code>
+            <ArrowRight size={15}/>
+            <code>lumen build hello.lm</code>
+          </Link>
         </div>
       </section>
       <Hello />

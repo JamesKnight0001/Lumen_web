@@ -59,7 +59,7 @@ export default function App() {
       <Navbar onSearch={() => setPalette(true)} onMenu={() => setMenu((m) => !m)} />
       {palette && (
         <Suspense fallback={null}>
-          <CommandPalette open={palette} onClose={() => setPalette(false)} />
+          <CommandPalette onClose={() => setPalette(false)} />
         </Suspense>
       )}
 

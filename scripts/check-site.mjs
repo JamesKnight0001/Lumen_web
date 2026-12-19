@@ -40,6 +40,15 @@ try {
     ["file-paths", "on-linux"]);
   console.log("PASS section navigation ignores headings inside code blocks");
 
+  const { StaticRouter } = await import("react-router-dom/server.js");
+  const { CommandPalette } = await server.ssrLoadModule("/src/components/CommandPalette.tsx");
+  const palette = renderToStaticMarkup(createElement(StaticRouter, {location: "/"},
+    createElement(CommandPalette, {onClose() {}})));
+  assert.match(palette, /role="combobox"/);
+  assert.match(palette, /aria-activedescendant="hit-0"/);
+  assert.match(palette, /id="hit-0" role="option" aria-selected="true"/);
+  console.log("PASS search identifies the first quick link for keyboard navigation");
+
   const binary = process.argv[2] || process.env.LUMEN_BIN;
   if (!binary) {
     console.log("SKIP example output checks (provide a Lumen binary)");

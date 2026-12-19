@@ -1,18 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Github, Search, Moon, Sun, PanelLeft, Download } from "lucide-react";
+import { Github, Search, Moon, Sun, PanelLeft, Download, BookOpen, Code2, Gauge } from "lucide-react";
 import { Logo } from "./Logo";
 import { GITHUB } from "../lib/site";
 import { useTheme } from "../lib/theme";
 
 const LINKS = [
-  { to: "/docs/start", label: "Docs", match: ["/docs"] },
-  { to: "/#examples", label: "Examples", match: [] },
-  { to: "/#performance", label: "Benchmarks", match: [] },
+  { to: "/docs/start", label: "Docs", icon: BookOpen },
+  { to: "/#examples", label: "Examples", icon: Code2 },
+  { to: "/#performance", label: "Benchmarks", icon: Gauge },
 ];
 
 export function Navbar({ onSearch, onMenu }: { onSearch: () => void; onMenu: () => void }) {
-  const { pathname, key } = useLocation();
+  const { pathname, hash, key } = useLocation();
   const onDocs = pathname.startsWith("/docs");
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -27,11 +27,11 @@ export function Navbar({ onSearch, onMenu }: { onSearch: () => void; onMenu: () 
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const activeIndex = LINKS.findIndex((l) => l.match.some((m) => pathname.startsWith(m)));
+  const activeIndex = onDocs ? 0 : LINKS.findIndex((l) => l.to === pathname + hash);
 
   return (
     <header
-      className={`sticky top-0 z-40 transition-[background-color,border-color] duration-300 ${
+      className={`masthead sticky top-0 z-40 transition-[background-color,border-color] duration-300 ${
         scrolled || onDocs ? "border-b border-line bg-bg/85 backdrop-blur-md" : "border-b border-line/60 bg-bg"
       }`}
     >
@@ -48,18 +48,18 @@ export function Navbar({ onSearch, onMenu }: { onSearch: () => void; onMenu: () 
         <div className="ml-auto flex items-center gap-1.5">
           <button
             onClick={onSearch}
-            className="press group flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-sm text-fg-dim hover:border-fg-dim/50 hover:text-fg"
+            className="doc-search press group flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-sm text-fg-dim hover:border-fg-dim/50 hover:text-fg"
             aria-label="Search the docs"
           >
             <Search size={15} className="transition-transform duration-300 group-hover:scale-110" />
             <span className="hidden lg:inline">Search docs</span>
             <kbd className="hidden rounded-md bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] text-fg-muted sm:inline">
-              Ctrl K
+              {typeof navigator !== "undefined" && navigator.platform.includes("Mac") ? "⌘ K" : "Ctrl K"}
             </kbd>
           </button>
 
           <IconButton onClick={toggle} label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}>
-            <span className="relative block h-[18px] w-[18px]">
+            <span className="day-switch relative block h-[18px] w-[18px]">
               <Sun
                 size={18}
                 className={`absolute inset-0 transition-all duration-500 ${theme === "dark" ? "rotate-90 scale-0 opacity-0" : "rotate-0 scale-100 opacity-100"}`}
@@ -120,12 +120,12 @@ export function Navbar({ onSearch, onMenu }: { onSearch: () => void; onMenu: () 
                 <Link
                   key={l.to}
                   to={l.to}
-                  className={`block rounded-xl px-4 py-3 text-base font-medium text-fg transition-all duration-500 hover:bg-surface-2 ${
+                  className={`flex items-center gap-3 rounded-xl px-4 py-3 text-base font-medium text-fg transition-all duration-500 hover:bg-surface-2 ${
                     open ? "translate-x-0 opacity-100" : "-translate-x-4 opacity-0"
                   }`}
                   style={{ transitionDelay: open ? `${i * 50 + 80}ms` : "0ms" }}
                 >
-                  {l.label}
+                  <l.icon size={16}/> {l.label}
                 </Link>
               ))}
               <Link to="/#install"
@@ -155,10 +155,10 @@ function NavPills({ activeIndex }: { activeIndex: number }) {
   }, [target]);
 
   return (
-    <nav className="relative ml-3 hidden lg:ml-7 items-center text-sm md:flex" onBlur={() => setHover(null)} onMouseLeave={() => setHover(null)}>
+    <nav className="routes relative ml-3 hidden lg:ml-7 items-center text-sm md:flex" onBlur={() => setHover(null)} onMouseLeave={() => setHover(null)}>
       <span
         aria-hidden
-        className="absolute top-0 h-full rounded-xl bg-surface-2 transition-all duration-300 ease-[var(--ease-out-expo)]"
+        className="route-track absolute top-0 h-full transition-all duration-300 ease-[var(--ease-out-expo)]"
         style={{
           left: box?.left ?? 0,
           width: box?.width ?? 0,
@@ -175,11 +175,11 @@ function NavPills({ activeIndex }: { activeIndex: number }) {
           onMouseEnter={() => setHover(i)}
           onFocus={() => setHover(i)}
           aria-current={i === activeIndex ? "page" : undefined}
-          className={`relative rounded-xl px-3.5 py-2 font-medium transition-colors ${
+          className={`relative flex items-center gap-2 rounded-xl px-3 py-2 font-semibold transition-colors ${
             i === activeIndex || i === hover ? "text-fg-strong" : "text-fg-muted"
           }`}
         >
-          {l.label}
+          <l.icon size={16}/> {l.label}
         </Link>
       ))}
     </nav>

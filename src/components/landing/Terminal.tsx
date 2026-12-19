@@ -32,7 +32,7 @@ export function Terminal() {
   }
 
   return (
-    <section className="workbench" aria-label="Execution modes">
+    <section id="execution" className="workbench" aria-label="Execution modes">
       <div className="selector">
         <p className="kicker">01 / Execution</p>
         <h2>One file.<br/>Three ways to run it.</h2>
