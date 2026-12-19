@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Pause, Play } from "lucide-react";
 
-// Draw the light trails once per size. Only the composited layers move.
+// Draw the stars once per size. Only the composited layers move.
 function paint(canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext("2d");
-  if (ctx) drawTrails(canvas, ctx);
+  if (ctx) drawStars(canvas, ctx);
 }
 
-function drawTrails(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
+function drawStars(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
   const scale = Math.min(window.devicePixelRatio, 2, 2560 / w);
@@ -35,48 +35,6 @@ function drawTrails(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
     }
   }
 
-  // Two twisted ribbons converge behind the editor. The outer strands
-  // fan out, while the dense folds catch a thin line of white light.
-  ctx.scale(w / 1600, h / 900);
-  ctx.lineCap = "round";
-  function ribbon(right: boolean) {
-    ctx.save();
-    if (right) {
-      ctx.translate(1600, -45);
-      ctx.scale(-1, 1);
-    }
-    const hue = ctx.createLinearGradient(0, 0, 900, 0);
-    hue.addColorStop(0, right ? "#f358bb" : "#517eff");
-    hue.addColorStop(0.32, right ? "#983efa" : "#4437ff");
-    hue.addColorStop(0.7, "#5221cd");
-    hue.addColorStop(1, "#28048300");
-
-    function strand(t: number, width: number, opacity: number, color: string | CanvasGradient) {
-      ctx.beginPath();
-      ctx.moveTo(-40, (right ? 224 : 342) + 255 * t);
-      ctx.bezierCurveTo(230, 594 + t * 20, 340, 573 - 115 * t, 544, 610 + t * 37);
-      ctx.bezierCurveTo(700, 640 + 132 * t, 764, 715, 950, 850);
-      ctx.lineWidth = width;
-      ctx.strokeStyle = color;
-      ctx.globalAlpha = opacity;
-      ctx.stroke();
-    }
-    for (let i = 0; i < 120; i++) {
-      const p = i / 120;
-      strand(0, 2 + p * p * 510, 0.004 + (1 - p) * 0.013, hue);
-    }
-    for (let i = 0; i < 500; i++) {
-      const t = Math.pow(random(), 2.6) * (random() < 0.78 ? 1 : -0.52);
-      strand(t, 0.45 + random() * 2, 0.025 + random() * 0.13, hue);
-    }
-    for (const t of [0, 0.022, 0.26, -0.34, 0.82]) {
-      strand(t, 1, t === 0 ? 0.78 : 0.26, "#ffedff");
-      strand(t, 7, 0.14, hue);
-    }
-    ctx.restore();
-  }
-  ribbon(false);
-  ribbon(true);
 }
 
 export function Aurora() {

@@ -4,19 +4,19 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 :root {
-  --bg: #06070d;
-  --surface: #10111b;
-  --surface-2: #1c1d2a;
-  --line: #2c2e3c;
+  --bg: #070c19;
+  --surface: #101b30;
+  --surface-2: #1b2a44;
+  --line: #273957;
   --line-soft: #20222e;
   --fg: #e2e3ef;
   --fg-strong: #fafaff;
   --fg-muted: #b7bacd;
   --fg-dim: #9498af;
-  --brand: #ad9bff;
-  --brand-ink: #bbadff;
+  --brand: #60f3ef;
+  --brand-ink: #80fafa;
   --on-brand: #100929;
-  --code-bg: #0d0f19;
+  --code-bg: #0a1224;
 
   --tok-kw: #d6a1ff;
   --tok-fn: #84caff;
@@ -463,4 +463,18 @@ button:not(:disabled) { cursor: pointer; }
   html {
     scroll-behavior: auto;
   }
+}
+
+article > h1 {
+  position: relative;
+  padding: 28px 22% 28px 22px;
+  border-block: 1px solid var(--line);
+  background: url('/launch.svg') right center / 22% auto no-repeat,
+    linear-gradient(112deg, var(--surface), #5542ff14, #00cdff17);
+  overflow-wrap: anywhere;
+}
+article > nav[aria-label="Breadcrumb"] { color: var(--brand-ink); }
+article pre { border-left: 2px solid var(--brand); }
+@media (max-width: 620px) {
+  article > h1 { padding: 18px 12px; background-image: linear-gradient(112deg,var(--surface),#00cdff17); }
 }

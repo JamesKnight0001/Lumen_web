@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { ArrowRight, ArrowUpRight, ChartNoAxesColumn, ChevronRight, Cpu, Layers, Terminal } from "lucide-react";
+import { ArrowRight, ArrowUpRight, BookOpen, ChevronRight, Cpu, Layers, Terminal } from "lucide-react";
 import { Footer } from "../components/Footer";
 import { Reveal } from "../components/Reveal";
 import { Aurora } from "../components/landing/Aurora";
@@ -40,18 +40,21 @@ export function Landing() {
     <div className="landing">
       <section className="hero">
         <Aurora />
-        <div className="hero-copy">
-          <a className="release rise" href={GITHUB} target="_blank" rel="noreferrer">
-            <span /> Lumen v{VERSION} <ChevronRight size={14} />
-          </a>
-          <h1><span>Simple syntax.</span>{"\n"}<span>Native speed.</span></h1>
-          <p className="rise">
-            Write a script in Lumen with Python‑like syntax. Compile the same file to native code for Windows or Linux.
-          </p>
-          <div className="hero-actions rise">
-            <Link to="/docs/start" className="action primary">Get started <ArrowRight size={17} /></Link>
-            <Link to="#performance" className="action secondary"><ChartNoAxesColumn size={17} /> Benchmarks</Link>
+        <div className="launch">
+          <div className="hero-copy">
+            <a className="release rise" href={GITHUB + "/releases/tag/" + VERSION} target="_blank" rel="noreferrer">
+              <span /> Lumen v{VERSION} <ChevronRight size={14} />
+            </a>
+            <h1><span>Script it.</span>{"\n"}<span>Ship it native.</span></h1>
+            <p className="rise">
+              Lumen is a lightweight programming language with Python-like syntax. Interpret a script as you write it or compile the same file to a fast native executable.
+            </p>
+            <div className="hero-actions rise">
+              <Link to="#install" className="action primary">Get Lumen <ArrowRight size={17} /></Link>
+              <Link to="/docs/start" className="action secondary"><BookOpen size={17} /> Read docs</Link>
+            </div>
           </div>
+          <img className="craft" src="/launch.svg" alt="" width="680" height="540" />
         </div>
         <Hello />
       </section>

@@ -14,7 +14,7 @@ export function useTheme() {
     document.documentElement.setAttribute("data-theme", theme);
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute("content", theme === "light" ? "#f9faff" : "#06070d");
+      ?.setAttribute("content", theme === "light" ? "#f9faff" : "#070c19");
   }, [theme]);
 
   const toggle = useCallback(() => {

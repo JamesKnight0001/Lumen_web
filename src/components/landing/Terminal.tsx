@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Copy, Play, X } from "lucide-react";
+import { Check, Copy, Play, Cpu } from "lucide-react";
 import { highlightLumen } from "../../lib/highlight";
 
 export const hello = `fn greet(name):
@@ -9,7 +9,7 @@ fn main():
     print(greet("Lumen"))`;
 
 export function Terminal() {
-  const [output, setOutput] = useState(false);
+  const [native, setNative] = useState(false);
   const [copyLabel, setCopyLabel] = useState("Copy code");
 
   async function copy() {
@@ -31,21 +31,32 @@ export function Terminal() {
           {copyLabel === "Copied" ? <Check size={16}/> : <Copy size={16}/>}
           {copyLabel !== "Copy code" && <span role="status">{copyLabel}</span>}
         </button>
-        <button type="button" className="preview" onClick={() => setOutput(!output)} aria-expanded={output}>
-          {output ? <X size={14}/> : <Play size={12} fill="currentColor"/>}
-          {output ? "Hide output" : "Show output"}
-        </button>
       </div>
       <pre><code>{hello.split("\n").map((line, i) =>
         <span className="code-line" key={i} style={{ animationDelay: `${400 + i * 85}ms` }}
           dangerouslySetInnerHTML={{ __html: highlightLumen(line) || " " }} />
       )}</code></pre>
-      {output && (
-        <div className="result rise" role="status">
-          <span>❯ lumen run hello.lm</span>
-          <p>Hello, Lumen!</p>
-        </div>
-      )}
+      <div className="engines" role="group" aria-label="Command preview">
+        <button type="button" aria-pressed={!native} onClick={() => setNative(false)}>
+          <Play size={13}/> Run interpreted
+        </button>
+        <button type="button" aria-pressed={native} onClick={() => setNative(true)}>
+          <Cpu size={14}/> Build native
+        </button>
+      </div>
+      <div className="result" role="status">
+        {native ? (
+          <>
+            <p><span>Windows</span> lumen build hello.lm -o hello.exe</p>
+            <p><span>Linux</span> lumen build hello.lm -o hello</p>
+          </>
+        ) : (
+          <>
+            <span>❯ lumen run --interp hello.lm</span>
+            <p>Hello, Lumen!</p>
+          </>
+        )}
+      </div>
     </div>
   );
 }
