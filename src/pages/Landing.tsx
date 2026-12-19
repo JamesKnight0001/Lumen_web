@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { ArrowRight, ArrowUpRight, BookOpen, ChevronRight, Cpu, Layers, Terminal } from "lucide-react";
+import { ArrowRight, ArrowUpRight, BookOpen, Download, Cpu, Layers, Terminal } from "lucide-react";
 import { Footer } from "../components/Footer";
 import { Reveal } from "../components/Reveal";
 import { Aurora } from "../components/landing/Aurora";
@@ -39,30 +39,28 @@ export function Landing() {
   return (
     <div className="landing">
       <section className="hero">
+        <div className="scene" aria-hidden="true" />
         <Aurora />
-        <div className="launch">
-          <div className="hero-copy">
-            <a className="release rise" href={GITHUB + "/releases/tag/" + VERSION} target="_blank" rel="noreferrer">
-              <span /> Lumen v{VERSION} <ChevronRight size={14} />
-            </a>
-            <h1><span>Script it.</span>{"\n"}<span>Ship it native.</span></h1>
-            <p className="rise">
-              Lumen is a lightweight programming language with Python-like syntax. Interpret a script as you write it or compile the same file to a fast native executable.
-            </p>
-            <div className="hero-actions rise">
-              <Link to="#install" className="action primary">Get Lumen <ArrowRight size={17} /></Link>
-              <Link to="/docs/start" className="action secondary"><BookOpen size={17} /> Read docs</Link>
-            </div>
+        <div className="hero-copy">
+          <a className="release" href={GITHUB + "/releases/tag/" + VERSION}>
+            <span /> Version {VERSION} <ArrowUpRight size={14}/>
+          </a>
+          <h1>Lumen<svg aria-hidden="true" viewBox="0 0 500 35">
+            <path fill="#ff862d" d="M3 27Q146 -8 478 5L382 9L499 12Q173 15 28 34L83 23Z"/>
+          </svg></h1>
+          <p>A lightweight programming language with Python-like syntax and native speed.</p>
+          <div className="hero-actions">
+            <Link to="#install" className="action primary"><Download size={18}/> Get Lumen</Link>
+            <Link to="/docs/start" className="action secondary"><BookOpen size={18}/> Read docs</Link>
           </div>
-          <img className="craft" src="/launch.svg" alt="" width="680" height="540" />
         </div>
-        <Hello />
       </section>
+      <Hello />
 
       <section className="chapter" id="performance">
         <Reveal>
-          <p className="kicker">Performance</p>
-          <h2>How fast is Lumen?</h2>
+          <p className="kicker">02 / Performance</p>
+          <h2>Lumen on the clock</h2>
         </Reveal>
         <Reveal scale><PerfBars /></Reveal>
         <Guide slug="performance">Explore the measurements</Guide>
@@ -70,8 +68,8 @@ export function Landing() {
 
       <section className="chapter" id="examples">
         <Reveal>
-          <p className="kicker">Learn by example</p>
-          <h2>Read the code. <span>See the result.</span></h2>
+          <p className="kicker">03 / Examples</p>
+          <h2>A closer look at the syntax</h2>
         </Reveal>
         <Reveal scale><CodeShowcase /></Reveal>
         <Guide slug="basics">Learn the language basics</Guide>
@@ -79,8 +77,8 @@ export function Landing() {
 
       <section className="chapter">
         <Reveal>
-          <p className="kicker">Flexibility</p>
-          <h2>From a script <span>to a kernel.</span></h2>
+          <p className="kicker">04 / Targets</p>
+          <h2>From a script to a kernel</h2>
         </Reveal>
         <div className="targets">
           {TARGETS.map(({icon: Icon, name, text, path, code}, i) => (
@@ -100,8 +98,8 @@ export function Landing() {
 
       <section className="chapter" id="install">
         <Reveal>
-          <p className="kicker">Installation</p>
-          <h2>Start writing Lumen.</h2>
+          <p className="kicker">05 / Installation</p>
+          <h2>Get Lumen</h2>
         </Reveal>
         <Reveal scale className="mx-auto max-w-3xl"><InstallTabs /></Reveal>
         <Guide slug="start">Read the documentation</Guide>

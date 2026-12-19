@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Copy, Play, Cpu } from "lucide-react";
+import { Check, Copy, Play, Cpu, Terminal as Prompt } from "lucide-react";
 import { highlightLumen } from "../../lib/highlight";
 
 export const hello = `fn greet(name):
@@ -8,8 +8,17 @@ export const hello = `fn greet(name):
 fn main():
     print(greet("Lumen"))`;
 
+const modes = [
+  { label: "Bytecode VM", icon: Play, command: "lumen run hello.lm",
+    note: "Run a file while you write it. Lumen converts the script to bytecode and runs it in the built-in virtual machine." },
+  { label: "Interpreter", icon: Prompt, command: "lumen run --interp hello.lm",
+    note: "Step through the syntax tree directly with Lumen’s reference interpreter. The same source produces the same greeting." },
+  { label: "Native build", icon: Cpu, command: "lumen build hello.lm -o hello",
+    note: "Compile to a standalone executable with LLVM. Ship the binary so the next machine can run it without installing Lumen." },
+];
+
 export function Terminal() {
-  const [native, setNative] = useState(false);
+  const [mode, setMode] = useState(modes[0]);
   const [copyLabel, setCopyLabel] = useState("Copy code");
 
   async function copy() {
@@ -23,40 +32,39 @@ export function Terminal() {
   }
 
   return (
-    <div className="editor">
-      <div className="editor-bar">
-        <div className="lights" aria-hidden="true"><i/><i/><i/></div>
-        <span className="filename">hello.lm</span>
-        <button type="button" className="copy" onClick={copy} aria-label={copyLabel} title={copyLabel}>
-          {copyLabel === "Copied" ? <Check size={16}/> : <Copy size={16}/>}
-          {copyLabel !== "Copy code" && <span role="status">{copyLabel}</span>}
-        </button>
+    <section className="workbench" aria-label="Execution modes">
+      <div className="selector">
+        <p className="kicker">01 / Execution</p>
+        <h2>One file.<br/>Three ways to run it.</h2>
+        <div className="engines" role="group" aria-label="Command preview">
+          {modes.map(item => (
+            <button key={item.label} type="button" aria-pressed={item === mode} onClick={() => setMode(item)}>
+              <item.icon size={16}/> {item.label}
+            </button>
+          ))}
+        </div>
+        <p className="mode-note" aria-live="polite">{mode.note}</p>
       </div>
-      <pre><code>{hello.split("\n").map((line, i) =>
-        <span className="code-line" key={i} style={{ animationDelay: `${400 + i * 85}ms` }}
-          dangerouslySetInnerHTML={{ __html: highlightLumen(line) || " " }} />
-      )}</code></pre>
-      <div className="engines" role="group" aria-label="Command preview">
-        <button type="button" aria-pressed={!native} onClick={() => setNative(false)}>
-          <Play size={13}/> Run interpreted
-        </button>
-        <button type="button" aria-pressed={native} onClick={() => setNative(true)}>
-          <Cpu size={14}/> Build native
-        </button>
+      <div className="editor">
+        <div className="editor-bar">
+          <div className="lights" aria-hidden="true"><i/><i/><i/></div>
+          <span className="filename">hello.lm</span>
+          <button type="button" className="copy" onClick={copy} aria-label={copyLabel} title={copyLabel}>
+            {copyLabel === "Copied" ? <Check size={16}/> : <Copy size={16}/>}
+            {copyLabel !== "Copy code" && <span role="status">{copyLabel}</span>}
+          </button>
+        </div>
+        <pre><code>{hello.split("\n").map((line, i) =>
+          <span className="code-line" key={i} style={{ animationDelay: `${400 + i * 85}ms` }}
+            dangerouslySetInnerHTML={{ __html: highlightLumen(line) || " " }} />
+        )}</code></pre>
+        <div className="result" role="status" key={mode.label}>
+          <div><span>{mode.label === "Native build" ? "Linux" : "$"}</span> {mode.command}</div>
+          {mode.label === "Native build" ? (
+            <div><span>Windows</span> lumen build hello.lm -o hello.exe</div>
+          ) : <p>Hello, Lumen!</p>}
+        </div>
       </div>
-      <div className="result" role="status">
-        {native ? (
-          <>
-            <p><span>Windows</span> lumen build hello.lm -o hello.exe</p>
-            <p><span>Linux</span> lumen build hello.lm -o hello</p>
-          </>
-        ) : (
-          <>
-            <span>❯ lumen run --interp hello.lm</span>
-            <p>Hello, Lumen!</p>
-          </>
-        )}
-      </div>
-    </div>
+    </section>
   );
 }

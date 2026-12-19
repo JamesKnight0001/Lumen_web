@@ -1,4 +1,6 @@
 // Run from Lumen_web with node scripts/check-site.mjs [path/to/lumen].
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -25,6 +27,18 @@ try {
     assert.deepEqual(ms, times, label);
   }
   console.log("PASS benchmark chart matches the reference table");
+
+  const { Terminal } = await server.ssrLoadModule("/src/components/landing/Terminal.tsx");
+  const preview = renderToStaticMarkup(createElement(Terminal));
+  for (const label of ["Bytecode VM", "Interpreter", "Native build", "lumen run hello.lm"]) {
+    assert.ok(preview.includes(label), "Missing from execution preview: " + label);
+  }
+  console.log("PASS execution preview exposes three modes and the default command");
+
+  const { pageHeadings } = await server.ssrLoadModule("/src/components/Toc.tsx");
+  assert.deepEqual(pageHeadings("## File paths\n```sh\n## comment\n```\n### On Linux").map(h => h.id),
+    ["file-paths", "on-linux"]);
+  console.log("PASS section navigation ignores headings inside code blocks");
 
   const binary = process.argv[2] || process.env.LUMEN_BIN;
   if (!binary) {

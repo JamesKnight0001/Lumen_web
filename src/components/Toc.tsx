@@ -11,29 +11,27 @@ function slugify(s: string): string {
     .replace(/\s+/g, "-");
 }
 
+export function pageHeadings(source: string): Item[] {
+  const out: Item[] = [];
+  let inFence = false;
+  for (const line of source.split("\n")) {
+    if (line.startsWith("```")) inFence = !inFence;
+    if (inFence) continue;
+    const m = line.match(/^(#{2,3})\s+(.+)$/);
+    if (m) {
+      const text = m[2].replace(/`/g, "").trim();
+      out.push({ id: slugify(text), text, level: m[1].length });
+    }
+  }
+  return out;
+}
+
 // On-page table of contents from the body's H2/H3, with a scroll-spy marker
 // that slides to the current section.
-export function Toc({ source }: { source: string }) {
-  const [items, setItems] = useState<Item[]>([]);
-  const [active, setActive] = useState("");
+export function Toc({ items }: { items: Item[] }) {
+  const [active, setActive] = useState(items[0]?.id ?? "");
   const listRef = useRef<HTMLUListElement>(null);
   const [marker, setMarker] = useState<{ top: number; height: number } | null>(null);
-
-  useEffect(() => {
-    const out: Item[] = [];
-    let inFence = false;
-    for (const line of source.split("\n")) {
-      if (line.startsWith("```")) inFence = !inFence;
-      if (inFence) continue;
-      const m = line.match(/^(#{2,3})\s+(.+)$/);
-      if (m) {
-        const text = m[2].replace(/`/g, "").trim();
-        out.push({ id: slugify(text), text, level: m[1].length });
-      }
-    }
-    setItems(out);
-    setActive(out[0]?.id ?? "");
-  }, [source]);
 
   useEffect(() => {
     if (!items.length) return;

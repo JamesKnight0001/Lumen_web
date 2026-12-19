@@ -3,13 +3,14 @@ import { Link, useLocation, useParams, Navigate } from "react-router-dom";
 import { ArrowLeft, ArrowRight, ChevronRight, Clock, Code2, Gauge, Download, Github, Link2, Check } from "lucide-react";
 import { docBody, titleOf, orderedSlugs, groupOf } from "../lib/docs";
 import { Markdown } from "../components/Markdown";
-import { Toc } from "../components/Toc";
+import { Toc, pageHeadings } from "../components/Toc";
 import { GITHUB } from "../lib/site";
 
 export function DocsPage() {
   const { slug } = useParams<{ slug: string }>();
   const { hash } = useLocation();
   const body = slug ? docBody(slug) : null;
+  const headings = useMemo(() => pageHeadings(body ?? ""), [body]);
   const [copied, setCopied] = useState(false);
 
   // Deep-link to a heading once the body is on the page.
@@ -55,7 +56,7 @@ export function DocsPage() {
 
   return (
     <div key={slug} className="page-enter mx-auto flex max-w-6xl gap-12 px-5 py-10 sm:px-8 lg:px-12">
-      <article className="min-w-0 flex-1">
+      <article className="min-w-0 flex-1" data-page={slug}>
         <nav className="mb-5 flex items-center gap-1 text-sm text-fg-dim" aria-label="Breadcrumb">
           <Link to="/docs/start" className="hover:text-fg">
             Docs
@@ -63,18 +64,18 @@ export function DocsPage() {
           <ChevronRight size={14} />
           <span>{groupOf(slug)}</span>
           <ChevronRight size={14} />
-          <span className="truncate font-medium text-fg">{titleOf(slug)}</span>
+          <span className="font-mono text-xs text-fg-muted">Page {i + 1} of {orderedSlugs.length}</span>
         </nav>
 
         <h1 className="text-balance text-4xl font-semibold tracking-[-.05em] text-fg-strong sm:text-5xl">{titleOf(slug)}</h1>
 
         <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
-          <span className="flex items-center gap-1.5 rounded-full bg-surface-2 px-3 py-1.5 text-fg-muted">
+          <span className="flex items-center gap-1.5 rounded-md bg-surface-2 px-3 py-1.5 text-fg-muted">
             <Clock size={13} /> {minutes} min read
           </span>
           <button
             onClick={copyLink}
-            className={`press flex items-center gap-1.5 rounded-full px-3 py-1.5 transition-colors ${
+            className={`press flex items-center gap-1.5 rounded-md px-3 py-1.5 transition-colors ${
               copied ? "bg-brand text-on-brand" : "bg-surface-2 text-fg-muted hover:text-fg-strong"
             }`}
           >
@@ -84,7 +85,7 @@ export function DocsPage() {
             href={`${GITHUB}/tree/main/docs`}
             target="_blank"
             rel="noreferrer"
-            className="press flex items-center gap-1.5 rounded-full bg-surface-2 px-3 py-1.5 text-fg-muted hover:text-fg-strong"
+            className="press flex items-center gap-1.5 rounded-md bg-surface-2 px-3 py-1.5 text-fg-muted hover:text-fg-strong"
           >
             <Github size={13} /> Source
           </a>
@@ -106,6 +107,20 @@ export function DocsPage() {
           </nav>
         )}
 
+        {headings.length > 1 && (
+          <details className="mt-6 border-y border-line xl:hidden">
+            <summary className="cursor-pointer py-3 text-sm font-semibold text-brand-ink">On this page</summary>
+            <nav aria-label="Page sections" className="max-h-72 overflow-auto pb-3">
+              {headings.map(item => (
+                <a key={item.id} href={`#${item.id}`}
+                  onClick={event => event.currentTarget.closest("details")?.removeAttribute("open")}
+                  className={`block py-2 text-sm hover:text-brand-ink ${item.level === 3 ? "pl-5 text-fg-muted" : ""}`}>
+                  {item.text}
+                </a>
+              ))}
+            </nav>
+          </details>
+        )}
         <div className="prose mt-8 max-w-none">
           <Markdown source={body} />
         </div>
@@ -116,7 +131,7 @@ export function DocsPage() {
         </nav>
       </article>
 
-      <Toc source={body} />
+      <Toc items={headings} />
     </div>
   );
 }

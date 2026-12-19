@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, WrapText } from "lucide-react";
 import { highlightLumen } from "../lib/highlight";
 
 const LUMEN = new Set(["lumen", "lm", undefined]);
@@ -26,6 +26,7 @@ export function CodeBlock({
   animate?: boolean;
   className?: string;
 }) {
+  const [wrap, setWrap] = useState(false);
   const [copied, setCopied] = useState(false);
   const isLumen = LUMEN.has(lang);
 
@@ -44,13 +45,23 @@ export function CodeBlock({
 
   return (
     <div
-      className={`group relative my-5 overflow-hidden rounded-2xl border border-line bg-code transition-colors duration-300 hover:border-fg-dim/40 ${className}`}
+      className={`group relative my-5 overflow-hidden rounded-lg border border-line bg-code transition-colors duration-300 hover:border-fg-dim/40 ${className}`}
     >
       <div className="flex items-center justify-between border-b border-line-soft px-4 py-2">
         <span className="flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-wider text-fg-dim">
           <span className="h-2 w-2 rounded-full bg-brand" />
           {title ?? LABEL[lang ?? ""] ?? lang ?? "lumen"}
         </span>
+        <button
+          type="button"
+          aria-label="Wrap lines"
+          aria-pressed={wrap}
+          title="Wrap lines"
+          className="press ml-auto rounded-md p-1.5 text-fg-muted hover:text-fg-strong aria-pressed:bg-surface-2 aria-pressed:text-brand-ink"
+          onClick={() => setWrap(!wrap)}
+        >
+          <WrapText size={15} />
+        </button>
         <button
           onClick={copy}
           className={`press flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition ${
@@ -72,7 +83,7 @@ export function CodeBlock({
           {copied ? "Copied!" : "Copy"}
         </button>
       </div>
-      <pre className="overflow-x-auto p-4 text-[0.85rem] leading-relaxed">
+      <pre className={`overflow-x-auto p-4 text-[0.85rem] leading-relaxed ${wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : ""}`}>
         <code className="font-mono">
           {lines.map((html, i) => (
             <span
