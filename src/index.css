@@ -480,18 +480,48 @@ button:not(:disabled) { cursor: pointer; }
 
 article[data-page="start"] > h1 {
   position: relative;
-  padding: 32px 32% 32px 24px;
-  border-radius: 8px;
-  overflow-wrap: anywhere;
-  color: var(--hero-ink);
-  background: linear-gradient(90deg, var(--horizon) 35%, var(--veil) 55%, transparent 85%),
-    var(--panorama) right center / auto max(100%, 14vw) no-repeat, var(--horizon);
+  isolation: isolate;
+  overflow: hidden;
+  padding: 42px 37% 42px 28px;
+  color: #fffaf2;
+  border-radius: 14px;
+  background: #071933;
+  font-weight: 770;
+  line-height: 1.07;
+  font-size: clamp(32px,3.3vw,50px);
 }
+article .launch-art {
+  z-index: -1;
+  position: absolute;
+  inset: 0 0 0 auto;
+  height: 100%;
+  width: 68%;
+  mask-image: linear-gradient(90deg,transparent,#000 58%);
+}
+article > h1 + div { border-bottom: 1px solid var(--line); padding-bottom: 18px; }
+article > h1 + div > *:not(.bg-brand) { background: transparent; padding-inline: 6px; }
+article > h1 + div > *:not(:first-child):hover { color: var(--brand-ink); }
+article > h1 + div svg { color: var(--brand-ink); }
+article .prose h2 { letter-spacing: -.035em; font-weight: 710; }
+article .prose h3 { letter-spacing: -.025em; }
+article .prose th { background: var(--surface); color: var(--brand-ink); }
+article .prose table { border-radius: 10px; }
+article .prose td { line-height: 1.6; }
+article .prose :is(th,td) { padding: 13px 16px; }
+article .quick-guide { border-radius: 11px; background: linear-gradient(140deg,color-mix(in srgb,var(--brand) 7%,var(--surface)),var(--surface)); }
+article .quick-guide:nth-child(2) svg { color: var(--hot); }
+aside[aria-label="Documentation"] { background: color-mix(in srgb,var(--bg) 65%,var(--surface)); }
+aside[aria-label="Documentation"] button[aria-expanded] { font: 650 11px var(--font-mono); color: var(--brand-ink); }
+aside[aria-label="Documentation"] li a { font-size: 13px; line-height: 1.5; }
 article > nav[aria-label="Breadcrumb"] { color: var(--brand-ink); }
 article pre { border-left: 2px solid var(--brand); }
 .download { background: #ff923e; color: #071327; border-radius: 6px; }
 @media (max-width: 680px) {
-  article[data-page="start"] > h1 { padding: 20px 16px 125px; background: linear-gradient(var(--horizon) 32%, transparent 72%), var(--panorama) right bottom / auto 145px no-repeat, var(--horizon); }
+  article[data-page="start"] > h1 { font-size: clamp(23px,6vw,35px); padding: 26px 28% 26px 16px; overflow-wrap: anywhere; }
+  article[data-page="start"] > h1 span { display: block; max-width: 11ch; }
+  article .launch-art { width: 65%; mask-image: linear-gradient(90deg,transparent,#000 83%); }
+  article .prose :is(th,td) { padding: 10px; }
+  article > nav[aria-label="Breadcrumb"] { font-size: 12px; }
 }
 
 aside[aria-label="Documentation"] li a {

@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, ChevronRight, Clock, Code2, Gauge, Download, Git
 import { docBody, titleOf, orderedSlugs, groupOf } from "../lib/docs";
 import { Markdown } from "../components/Markdown";
 import { Toc, pageHeadings } from "../components/Toc";
+import { LaunchScene } from "../components/landing/Scenes";
 import { GITHUB } from "../lib/site";
 
 export function DocsPage() {
@@ -67,7 +68,10 @@ export function DocsPage() {
           <span className="font-mono text-xs text-fg-muted">Page {i + 1} of {orderedSlugs.length}</span>
         </nav>
 
-        <h1 className="text-balance text-4xl font-semibold tracking-[-.05em] text-fg-strong sm:text-5xl">{titleOf(slug)}</h1>
+        <h1 className="text-balance text-4xl font-semibold tracking-[-.05em] text-fg-strong sm:text-5xl">
+          {slug === "start" && <LaunchScene compact/>}
+          <span>{titleOf(slug)}</span>
+        </h1>
 
         <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
           <span className="flex items-center gap-1.5 rounded-md bg-surface-2 px-3 py-1.5 text-fg-muted">

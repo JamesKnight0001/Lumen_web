@@ -2,17 +2,42 @@ Lumen manages strings, lists, maps, ordinary structs, closures and `cffi.cbuf` b
 
 ## Values and aliases
 
-The native runtime represents a dynamic value with one 64-bit word. Floats, signed 48-bit integers, booleans and `nil` fit in that word. Heap values use a tagged pointer. Copying a list or map binding copies its reference, so mutations remain visible through aliases. The interpreter represents values with a Rust enum and uses reference-counted storage for shared objects.
+The native runtime represents a dynamic value with one 64-bit word. Floats, integers that fit in 48 bits, booleans and `nil` fit in that word; larger integers use a small heap cell. Heap values use a tagged pointer. Copying a list or map binding copies its reference, so mutations remain visible through aliases. The interpreter represents values with a Rust enum and uses reference-counted storage for shared objects.
 
-A hosted integer overflows by wrapping at 48 bits. Floating-point numbers have a wider exponent range and limited precision. [Numeric values](/docs/values)
+A hosted integer is signed 64-bit and overflows by wrapping at the 64-bit bounds. Floating-point numbers have a wider exponent range and limited precision. [Numeric values](/docs/values)
 
 ## Reclaiming managed storage
 
-**Interpreter.** A Rust `Rc` releases an object when its last strong reference goes away. A cycle made of lists, maps, structs or captured values can retain unreachable objects until the process ends.
+**Interpreter and bytecode VM.** A Rust `Rc` releases an object when its last strong reference goes away. A cycle collector frees what reference counting cannot, such as a struct whose field holds itself, two nodes that hold each other, or a map stored in itself. Every list and map registers with the collector. So does every struct with a field that can hold a container, and every closure that captures one. A struct whose fields are all declared as numbers, `bool` or `str` is left out, because it can never be part of a cycle.
+
+At loop back-edges and calls, the collector periodically examines the objects created since its last pass. It keeps any object that something outside the examined set still refers to, along with everything that object reaches. It empties the rest, which breaks their cycles. Objects that survive become old. Cycles among old objects are freed by a full pass, which runs when the old generation has tripled. A missed registration can only delay freeing; the collector never empties an object that a variable can still reach.
+
+`gc.collect()` runs a full pass. `gc.live()` counts the registered objects that are still alive, and `gc.pause()` and `gc.resume()` stop and restart automatic passes. `LUMEN_CYCLE_STRESS=1` collects at every safe point after a registration, which is useful for testing.
 
 **Native executables and hosted libraries.** The C runtime uses a non-moving, generational mark-and-sweep collector backed by thread-local GC, arena, exception, and PRNG state (`LUMEN_TLS`) with mutex-protected global symbol/handle/callback tables (`256`-slot CFFI callback pool with `cffi.callback_free`). At collection points each OS thread scans its own stack, arenas, and global roots under stop-the-world coordination, traces live collections, and sweeps unreachable objects. Minor collections sweep the young generation; major collections sweep older survivors. Use `gc.pause()`, `gc.resume()`, `gc.collect()`, and `gc.live()` to control collections around real-time frames, or annotate latency-critical routines with `@nogc` so they never touch managed storage.
 
 The native compiler can place a local list, map or struct in a per-call arena when escape analysis can show that it stays inside that call. Returning it, capturing it in a closure or passing it to an unfamiliar method can require ordinary managed allocation. On return the runtime releases the call’s arena allocations together. [How it runs fast](/docs/performance)
+
+A caught error frees what the failing call was using. Stdlib functions such as `encoding.msgpack_decode` and `compress.inflate` keep their working buffers outside the collector, and when one raises on bad input, the `catch` that handles it releases those buffers along with the arena objects of the frames it unwinds. A loop that retries corrupt input therefore runs in constant memory:
+
+```lumen
+import compress
+
+fn try_inflate(blob):
+    try:
+        return compress.inflate(blob)
+    catch e:
+        return nil
+
+fn main():
+    let packed = compress.deflate("hello hello hello hello")
+    let cut = packed[0:len(packed) - 4]
+    let failures = 0
+    for i in 0..100000:
+        if try_inflate(cut) == nil:
+            failures += 1
+    print(failures)
+```
 
 Map removal clears the key and value from the map’s live entries. A reference held by another binding or a previously returned `items()` list can still keep either value alive.
 

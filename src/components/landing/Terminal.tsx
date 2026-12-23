@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Copy, Play, Cpu, Terminal as Prompt } from "lucide-react";
+import { Check, Copy, FileCode2, Play, Cpu, Terminal as Prompt } from "lucide-react";
 import { highlightLumen } from "../../lib/highlight";
 
 export const hello = `fn greet(name):
@@ -39,15 +39,18 @@ export function Terminal() {
         <div className="engines" role="group" aria-label="Command preview">
           {modes.map(item => (
             <button key={item.label} type="button" aria-pressed={item === mode} onClick={() => setMode(item)}>
-              <item.icon size={16}/> {item.label}
+              <item.icon size={18}/>
+              <span>{item.label}
+                {mode === item && <span className="mode-note">{mode.note}</span>}
+              </span>
             </button>
           ))}
         </div>
-        <p className="mode-note" aria-live="polite">{mode.note}</p>
+
       </div>
       <div className="editor">
         <div className="editor-bar">
-          <div className="lights" aria-hidden="true"><i/><i/><i/></div>
+          <FileCode2 size={17} aria-hidden="true"/>
           <span className="filename">hello.lm</span>
           <button type="button" className="copy" onClick={copy} aria-label={copyLabel} title={copyLabel}>
             {copyLabel === "Copied" ? <Check size={16}/> : <Copy size={16}/>}
@@ -58,11 +61,14 @@ export function Terminal() {
           <span className="code-line" key={i} style={{ animationDelay: `${400 + i * 85}ms` }}
             dangerouslySetInnerHTML={{ __html: highlightLumen(line) || " " }} />
         )}</code></pre>
-        <div className="result" role="status" key={mode.label}>
-          <div><span>{mode.label === "Native build" ? "Linux" : "$"}</span> {mode.command}</div>
-          {mode.label === "Native build" ? (
-            <div><span>Windows</span> lumen build hello.lm -o hello.exe</div>
-          ) : <p>Hello, Lumen!</p>}
+        <div className="result" role="status">
+          <div className="output-label"><Prompt size={15}/> Terminal</div>
+          <div key={mode.label} className="rise">
+            <div><span>{mode.label === "Native build" ? "Linux" : "$"}</span> {mode.command}</div>
+            {mode.label === "Native build" ? (
+              <div><span>Windows</span> lumen build hello.lm -o hello.exe</div>
+            ) : <p>Hello, Lumen!</p>}
+          </div>
         </div>
       </div>
     </section>

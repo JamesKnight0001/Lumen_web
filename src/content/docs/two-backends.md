@@ -1,27 +1,35 @@
-Use `lumen run` (tree-walking interpreter) or `lumen run --vm` (register bytecode VM) while writing a program. For native executables, libraries, or WASM, use `lumen build`. All four execution engines consume the same front end and share the language’s rules for integer semantics, closure capture, algebraic enums, traits, and map insertion order.
+Use `lumen run` (register bytecode VM) or `lumen run --interp` (tree-walking interpreter) while writing a program. For native executables, libraries, or WASM, use `lumen build`. All four execution engines consume the same front end and share the language’s rules for integer semantics, closure capture, algebraic enums, traits, and map insertion order.
 
 | Execution path | How it runs | What you can inspect |
 |---|---|---|
-| `lumen run app.lm` | Rust walks the processed syntax tree. | `lumen ast app.lm` displays that tree. |
-| `lumen run --vm app.lm` | Register-based bytecode VM (`--vm` or `LUMEN_VM=1`). | Bytecode execution of functions, loops, collections, and closures. |
+| `lumen run app.lm` | Register-based bytecode VM, the default. VM errors are strict unless `--allow-fallback` is passed. | Bytecode execution of functions, loops, collections, closures, and typed C calls. |
+| `lumen run --interp app.lm` | Rust walks the processed syntax tree (`--interp` or `LUMEN_VM=0`). | `lumen ast app.lm` displays that tree. |
 | `lumen build app.lm --backend llvm -o app` | Clang compiles textual LLVM IR and links (using cached runtime `lumen_rt.o`/`.bc` under `%LOCALAPPDATA%\Lumen\cache\rt` / `${XDG_CACHE_HOME:-~/.cache}/lumen/cache/rt`; override with `LUMEN_NO_RT_CACHE=1`). Default native backend on Linux; supports `-g`, `-O0..O3`, `--lto`, `--native`, `--fast-math`, `--asan`/`--ubsan`/`--tsan`, `--pgo-gen`/`--pgo-use`, and `--target <triple>`. | `app.ll` (`lumen emit --backend llvm app.lm`) |
 | `lumen build app.lm --backend asm -o app.exe` | MinGW GCC assembles the generated x86-64 source and links it with the C runtime (Windows x86-64 only). | `app.s` (`lumen emit app.lm`) |
+| `lumen build app.lm --windows-gui -o app.exe` (Windows desktop) | Either backend links the executable for the Windows GUI subsystem, so a desktop app opens no console window. Other targets ignore the flag. | `app.exe` |
 
 Automatic selection prefers LLVM when Clang (and LLD on Windows) are detected. On Linux and macOS, `--backend llvm` is the default native backend and requires only `clang`. Run `lumen doctor --json` to see which tools the CLI found. [Toolchain discovery](/docs/toolchain)
 
 ## Which path supports a feature?
 
-| Feature | Interpreter | Bytecode VM (`--vm`) | Hosted LLVM | Hosted assembly |
+| Feature | Interpreter (`--interp`) | Bytecode VM (default for `run`) | Hosted LLVM | Hosted assembly |
 |---|---|---|---|---|
 | Lists, maps, structs, enums, traits, closures, `match` and `try`/`catch` | Yes | Yes | Yes | Yes |
-| C-layout struct access and typed pointers | Yes | Auto-delegates low-level constructs unless `LUMEN_VM_STRICT=1` | Yes | Yes |
-| Direct C/DLL calls (`extern "C"`) | Up to four arguments | Auto-delegates unless `LUMEN_VM_STRICT=1` | Typed native calls | Up to 16 arguments |
-| Native callback pointers from `cffi.callback` | Requires a native build | Requires a native build | Yes | Yes |
+| C-layout struct access and typed pointers | Yes | Yes: `*p`, `*p = v`, `p.field` and `p[i]` through a declared `*T` or `repr(C)` type, read and written in place | Yes | Yes |
+| Direct C/DLL calls (extern C) | Typed scalar/pointer calls, up to 16 words; by-value structs and `...` are rejected before load | Same shared descriptor and validation; strict by default | Typed native calls, including their existing aggregate and variadic features | Up to 16 arguments |
+| Dynamic `cffi` loading and raw calls | Generational library/symbol tokens; stale handles rejected; `call_raw` takes an integer/pointer list and rejects float values | Same | Native runtime API | Native runtime API |
+| `cffi.last_error`, UTF-16 buffers, typed cbuf helpers | Supported | Supported | Existing runtime surface where provided | Existing runtime surface where provided |
+| OS threads (`thread.spawn`) | `lumen run` builds and runs the program natively | `lumen run` builds and runs the program natively | Yes | Yes |
+| `static` declarations (module-level state) | Yes | Yes | Yes | No: use `--backend llvm` |
+| `&x`, `zeroed()`, inline `asm(...)`, byte strings | Requires a native build | Requires a native build | Yes | No: use `--backend llvm` |
+| Native callback pointers from cffi.callback | Linux fixture passed; Windows runtime gate pending. Any mix of integer, boolean, and pointer words (up to 8), with integer, boolean, pointer, or void result | Same implementation; Windows gate pending | Existing native runtime callback pool | Existing native runtime callback pool |
 | Build a DLL/`.so`/`.dylib`, static archive, object, or WASM | Requires a native build | Requires a native build | Yes | Yes (x86-64) |
 | Debug info (`-g`) & sanitizers (`--asan`/`--ubsan`/`--tsan`) | Source errors | Source errors | Yes (DWARF / CodeView) | Basic |
 | Embed a Windows executable icon with `--icon` | Applies to executable builds | Applies to executable builds | Yes, with `llvm-rc` or `windres` | Yes, with `windres` |
 
 Freestanding builds use a separate LLVM generator targeting `i686-unknown-none`, `x86_64-unknown-none`, `aarch64-unknown-none`, `riscv64-unknown-none`, `x86_64-pc-windows-msvc` (`DriverEntry`), and `x86_64-unknown-uefi` (`efi_main`). [Freestanding targets](/docs/drivers-and-kernels)
+
+The interpreter/VM callback bridge has passed its Linux fixture; the real Windows runtime gate is pending, so cross-platform callback support is not yet claimed. Interpreted callbacks reject floating-point signatures and worker-thread dispatch. Callback errors and panics return zero and are available from cffi.callback_error(); an unconsumed error clears at the next outermost native call. cffi.callback_stats reports activity and rejected-call details. Interpreted callback addresses are quarantined after release and never reused, with a 64-registration lifetime limit per arity and return class. Native FFI declarations must match the actual C prototype or can corrupt memory or crash the process. Disconnect native registrations before cffi.callback_free. See [FFI decisions and gate status](https://github.com/JamesKnight0001/Lumen/blob/main/docs/lumen/interpreter-ffi-implementation.md) and [native desktop applications](https://github.com/JamesKnight0001/Lumen/blob/main/docs/lumen/desktop-ui.md).
 
 ## Compare the same program
 

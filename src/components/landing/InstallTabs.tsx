@@ -17,17 +17,31 @@ export function InstallTabs() {
   const [tab, setTab] = useState<Tab>("windows");
 
   return (
-    <div className="rounded-3xl border border-line bg-surface p-5 sm:p-8">
-      <div className="mb-6 grid grid-cols-3 gap-0 sm:gap-2 rounded-2xl bg-surface-2 p-1.5" role="tablist" aria-label="Platform">
-        {TABS.map((t) => (
+    <div className="platform">
+      <div className="choices" role="tablist" aria-label="Platform">
+        {TABS.map((t, index) => (
           <button
             key={t.id}
             role="tab"
+            id={`platform-${t.id}`}
+            aria-controls="platform-steps"
+            tabIndex={tab === t.id ? 0 : -1}
+            onKeyDown={event => {
+              const keys: Record<string, number> = {
+                ArrowLeft: (index + TABS.length - 1) % TABS.length,
+                ArrowRight: (index + 1) % TABS.length,
+                Home: 0,
+                End: TABS.length - 1,
+              };
+              const next = TABS[keys[event.key]];
+              if (!next) return;
+              event.preventDefault();
+              setTab(next.id);
+              document.getElementById(`platform-${next.id}`)?.focus();
+            }}
             aria-selected={tab === t.id}
             onClick={() => setTab(t.id)}
-            className={`press flex items-center justify-center gap-2 rounded-xl sm:px-3 py-2.5 text-sm font-semibold ${
-              tab === t.id ? "bg-bg text-fg-strong" : "text-fg-muted hover:text-fg-strong"
-            }`}
+            className="press"
           >
             <t.icon size={15} className="hidden min-[380px]:block" />
             <span className="hidden sm:inline">{t.label}</span>
@@ -36,7 +50,7 @@ export function InstallTabs() {
         ))}
       </div>
 
-      <div key={tab} className="rise">
+      <div key={tab} className="rise" id="platform-steps" role="tabpanel" aria-labelledby={`platform-${tab}`}>
         {tab === "windows" && (
           <>
             <Step n={1} title="Download and run the installer">
@@ -47,7 +61,7 @@ export function InstallTabs() {
               href={INSTALLER}
               target="_blank"
               rel="noreferrer"
-              className="press group my-4 flex items-center justify-center gap-2 rounded-2xl bg-brand px-5 py-4 font-bold text-on-brand hover:bg-fg-strong hover:text-bg"
+              className="installer-link group"
             >
               <Download size={18} className="transition-transform duration-300 group-hover:translate-y-0.5" />
               Download the latest installer
@@ -91,7 +105,7 @@ export function InstallTabs() {
 
 function Step({ n, title, children }: { n: number; title: string; children?: React.ReactNode }) {
   return (
-    <div className="mt-2 flex gap-3">
+    <div className="install-step">
       <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-fg-strong font-mono text-xs font-bold text-bg">
         {n}
       </span>

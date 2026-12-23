@@ -27,11 +27,11 @@ Full bitwise and shift operators are built in, along with compound assignments:
 
 | Operator | Meaning | Compound Form |
 |---|---|---|
-| `a & b` | Bitwise AND (48-bit signed) | `a &= b` |
-| `a \| b` | Bitwise OR (48-bit signed) | `a \|= b` |
-| `a ^ b` | Bitwise XOR (48-bit signed) | `a ^= b` |
-| `~a` | Bitwise NOT (48-bit signed) | - |
-| `a << b` | Left shift, wrapped to 48 bits | `a <<= b` |
+| `a & b` | Bitwise AND (64-bit signed) | `a &= b` |
+| `a \| b` | Bitwise OR (64-bit signed) | `a \|= b` |
+| `a ^ b` | Bitwise XOR (64-bit signed) | `a ^= b` |
+| `~a` | Bitwise NOT (64-bit signed) | - |
+| `a << b` | Left shift, wrapped to 64 bits | `a <<= b` |
 | `a >> b` | Arithmetic right shift, extending the sign bit | `a >>= b` |
 | `a % b` | Modulo | `a %= b` |
 
@@ -123,10 +123,10 @@ Hardware cache policy, atomicity, and synchronization are separate concerns.
 With the declarations in the preceding section, the layout queries give
 these byte sizes, alignments, and offsets.
 
-```lumen
-print(sizeof(Vec3f))                  # 12
-print(alignof(Vec3f))                 # 4
-print(sizeof(UsbSetupPacket))         # 8 (packed: alignment 1, no padding)
+```lumen,after-previous
+print(sizeof(Vec3f))                  # 64  (align(64) rounds the size up)
+print(alignof(Vec3f))                 # 64
+print(sizeof(UsbSetupPacket))         # 8  (packed: alignment 1, no padding)
 print(offsetof(DeviceRegs, control))  # 4
 print(offsetof(DeviceRegs, ring))     # 8
 ```
@@ -174,14 +174,48 @@ The LLVM backend can lower typed field access to address arithmetic and
 native loads and stores. Keep the allocation alive for every access and
 free it once through its original pointer.
 
+A read or write through a null typed pointer stops the program with
+`null pointer dereference` and exit status 1:
+
+```lumen,error
+import mem
+
+fn main():
+    let p: *i64 = mem.null()
+    print("before")
+    print(p[0])   # error: null pointer dereference
+```
+
+A compiled program also reports an access outside mapped memory, as
+`invalid memory access` with the source location. An out-of-bounds
+access that lands in mapped memory is not detected.
+
+`try` catches the null access under `lumen run` and in programs built with
+the LLVM backend:
+
+```lumen
+import mem
+
+fn read(p: *i64) -> i64:
+    try:
+        return p[0]
+    catch e:
+        return -1
+
+print(read(mem.null()))  # -1
+```
+
+A program built with the ASM backend has no null check. The access faults,
+so the error is printed and the program ends even inside `try`.
+
 ---
 
 ## 6. The `mem` Module (`import mem`)
 
 Hosted programs can allocate raw memory with `mem`. A positive allocation
 size returns a pointer on success. Raw allocations are owned by the caller.
-Integer reads return Lumen values with a signed 48-bit payload, even when
-the memory field is 64 bits wide.
+Integer reads return exact Lumen integers. A `u64` value above
+`9223372036854775807` reads back as its signed 64-bit equivalent.
 
 | Function | Signature | Description |
 |---|---|---|
@@ -223,6 +257,28 @@ verified not to allocate GC objects or raise exceptions, and compile in the LLVM
 backend to unboxed 64-bit native code (no `wrap48` or NaN-boxing overhead).
 Inside `@nogc` or freestanding functions, `asm("...", ...)` emits LLVM inline
 assembly.
+
+A `@nogc` function can take a function pointer, typed `fn(i64) -> i64`. Pass
+a `@nogc` function by name, and the call goes straight to its native code:
+
+```lumen
+@nogc
+fn square(n: i64) -> i64:
+    return n * n
+
+@nogc
+fn apply(cb: fn(i64) -> i64, n: i64) -> i64:
+    return cb(n)
+
+fn main():
+    print(apply(square, 7))   # 49
+```
+
+A function without `@nogc` may allocate, so passing one there is a compile
+error that says to mark it `@nogc`. A function value held in a variable
+(`let f = square`) is a managed closure. Passing that variable stops the
+native build with an error that names the line; pass the function by name
+instead.
 
 - **`atomic.*`**: Hardware atomic memory ops (`fence`, `load/store/add/sub/xchg/cas` on `u32`/`u64`/`i64`).
 - **`thread.*` & `sync.*`**: OS threads (`spawn`, `join`, `cpu_count`, `current_id`, `yield`, `sleep_ms`) with per-thread TLS GC state, plus `mutex_*`, `spinlock_*`, `barrier_*`, and bounded `channel_*`.

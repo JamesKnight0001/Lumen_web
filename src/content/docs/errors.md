@@ -64,9 +64,33 @@ catch e:
 
 ## What an uncaught error does
 
-An uncaught Lumen runtime error prints a diagnostic and exits with status 1.
-The interpreter can show the source line and caret. A native executable can
-report its line number and a stack trace. Parse and compile errors happen
+An uncaught Lumen runtime error prints a diagnostic to standard error and
+exits with status 1:
+
+```lumen,error
+fn get(xs, i):
+    let y = xs[i]
+    return y
+
+fn main():
+    print(get([1, 2, 3], 5))      # error: index out of range
+```
+
+```text
+runtime error[E0006]: index out of range
+  --> main.lm:2:5
+     2 |     let y = xs[i]
+       |     ^
+  = help: valid indexes run from 0 to len(xs) - 1; compare the index with len(xs) first
+stack trace:
+  #0 get
+  #1 main
+```
+
+`-->` gives the file, line and column of the statement that failed. The trace
+lists the active functions, innermost first. [Runtime errors](/docs/diagnostics#runtime-errors)
+explains each part and lists the error codes. A native executable prints the
+source line and caret only while the source file is there and unchanged. Parse and compile errors happen
 before a handler can run. A native memory fault in unsafe or foreign code
 can terminate the process outside Lumen's error handling.
 
@@ -86,10 +110,24 @@ order, and a `return <expr>` evaluates `<expr>` before running deferred cleanups
 making rollback logic concise:
 
 ```lumen
+fn work(buf):
+    if buf.len() == 0:
+        raise "empty buffer"
+    return buf.len()
+
 fn write_safe(buf):
-    defer mem.free(buf)
+    defer print("cleanup")
     errdefer print("rolled back!")
     return work(buf)
+
+print(write_safe([1, 2]))
+try:
+    write_safe([])
+catch e:
+    print(f"caught: {e}")
 ```
+
+This prints `cleanup` and `2` for the first call. The second call raises,
+so it prints `rolled back!`, then `cleanup`, then `caught: empty buffer`.
 
 Inline (`defer close_it()`) and indented block (`defer:\n    step1()\n    step2()`) forms are both supported, including inside `@nogc` functions.

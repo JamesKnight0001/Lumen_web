@@ -1,38 +1,122 @@
-A Windows x86-64 Lumen program can call exported C functions using `extern "C"` or `extern "system"`. Use `cffi` for buffers, COM method calls and callback pointers. To call Lumen **from** a C program, build a library with typed exports. [Building and calling a Windows library](/docs/dlls)
+Lumen programs can declare C functions with an extern block. On x86-64 Linux and Windows, the tree-walking interpreter and strict bytecode VM share typed declarations, validation, library loading, and memory helpers. Native executables use the same declarations through the selected backend. The current change targets x86-64 Linux and Windows; the existing AArch64 call path has separate coverage. See the [engine support matrix](/docs/two-backends) and [implementation decisions and gate status](https://github.com/JamesKnight0001/Lumen/blob/main/docs/lumen/interpreter-ffi-implementation.md).
 
-## Declare a function
+A native declaration is an unsafe boundary. The compiler cannot compare it with the function's actual C prototype. A wrong argument count, type, return type, or calling convention can corrupt memory or crash the process.
 
-The DLL name and signature identify the function at the boundary. Here `sqrt` takes one C `double` and returns a `double`.
+## Small runnable example
 
-```lumen
-extern "C" from "msvcrt.dll":
+The shared fixture builds a .so on Linux or a .dll on Windows, then calls it from Lumen. See `examples/ffi/README.md`.
+
+~~~~sh
+sh examples/ffi/run-linux.sh
+~~~~
+
+On Windows, run `powershell -ExecutionPolicy Bypass -File examples/ffi/run-windows.ps1`. Both scripts require a C compiler and a `lumen` executable on `PATH`.
+
+## Typed declarations
+
+~~~~lumen
+extern "C" from "libm.so.6":
     fn sqrt(x: f64) -> f64
 
 fn main():
     print(sqrt(144.0))
+~~~~
+
+Use the exact C widths. extern C and extern system are accepted by the parser; on the supported x86-64 targets they use the platform C ABI. Library names are platform-specific, so use separate source files or choose the name in the build system when targeting more than one operating system.
+
+| Lumen type | C boundary behavior |
+|---|---|
+| nil | void return |
+| bool, i8/u8 through i64/u64, int | Arguments are checked against the declared width and sign; narrow returns are normalized |
+| c_int, c_uint, c_long, c_ulong, size_t, ssize_t | C widths: LP64 on Linux and LLP64 on Windows (long is 32-bit on Windows) |
+| f32, f64 | C float or double, including mixed integer and floating-point arguments |
+| ptr, typed pointer, function pointer | Native pointer word; `cffi.cbuf` can be passed to a pointer parameter |
+| str parameter | Temporary NUL-terminated UTF-8 copy, valid for the duration of the call; interior NUL is rejected |
+| str return | Copies borrowed NUL-terminated UTF-8 without freeing it; NULL and invalid UTF-8 are errors |
+| `str?` parameter or return | Like `str`, and `nil` stands for NULL in both directions |
+| repr(C) struct pointer | Pass a writable cbuf with the native size and layout |
+| repr(C) struct by value | Native executables (LLVM and ASM) pass and return it with the platform C ABI; the interpreter and VM reject it, so pass a pointer there |
+
+The interpreted engines support up to 16 native argument words. Declarations with `...` are rejected before loading the library. A variadic C function can use a fixed declaration when every supplied variadic argument is an integer or pointer and the ABI contract matches.
+
+Hosted Lumen already stores signed 64-bit integers, with native OBJ_INT64 promotion beyond its inline representation. Signed i64 returns preserve all 64 bits. An unsigned return above i64::MAX raises an overflow error; use ptr for opaque words or a cbuf output parameter for arbitrary unsigned bits. Negative integers are rejected for unsigned parameters. Pointer words retain their full width.
+
+C must not retain a temporary string pointer after the call. A str is immutable and cannot be passed as writable pointer storage. Use a cbuf for writable memory or a pointer that must remain live beyond the call. Declare caller-owned heap strings as ptr and release them through the library's matching allocator. In particular, do not free a Windows CRT allocation through another runtime's allocator.
+
+## Structs by value in native executables
+
+`lumen build` passes repr(C) structs to C and receives them from C by value, following the platform rules for each size: in registers, split across integer and floating-point registers, or through hidden memory.
+
+~~~~lumen no-run: needs a compiled C library
+repr(C) struct Pair:
+    a: i32
+    b: i32
+
+extern "C" from "./pairs.dll":
+    fn make_pair(a: i32, b: i32) -> Pair
+    fn pair_sum(p: Pair) -> i64
+
+fn main():
+    let p = make_pair(5, 7)
+    print(p.a, p.b)
+    print(pair_sum(Pair(a: 15, b: 6)))
+~~~~
+
+Bind a returned struct to a variable before reading its fields. `make_pair(5, 7).a` is a compile error that says to write `let p = make_pair(5, 7)` and then read `p.a`. The interpreter and the VM reject by-value structs with an error that names the function. Declare the parameter as a pointer and pass a cbuf when the same program has to run there.
+
+`tests/interop/call_abi.py` checks these calls against a C driver on every engine. It covers mixed integer and float arguments, stack spills and struct sizes from 3 to 24 bytes.
+
+## Generating bindings from a C header
+
+`lumen bindgen` writes the `extern` block, structs and constants for a C library:
+
+```text
+lumen bindgen C:/msys64/mingw64/include/sqlite3.h -o sqlite3.lm --lib C:/msys64/mingw64/bin/libsqlite3-0.dll
 ```
 
-The output is `12.0`. The interpreter uses the Windows DLL loader. Native builds add a link flag for the declared library, so the linker needs the corresponding import library and the executable needs the DLL when it runs. The repository has a working example that also mixes integer and floating-point parameters. [Floating-point DLL calls](https://github.com/JamesKnight0001/Lumen/blob/main/examples/17_ffi_float.lm)
+`--lib` is the library file that programs load. On Windows give its path unless it is a system DLL, because `lumen run` does not search `PATH`. `-I <dir>` and `-D <macro>` work as they do for a C compiler, and `--prefix sqlite3_` keeps only the names that start with that text.
 
-## Match the native signature
+| C declaration | Binding |
+| --- | --- |
+| `const char *` parameter or result | `str?`: pass text or `nil`, get text or `nil` |
+| `char *`, `void *`, pointer to a type the header does not define | `*u8`: a handle, a cbuf or `nil` |
+| `T **`, such as `sqlite3 **out` | `*ptr`: pass an 8-byte cbuf, then read the pointer with `cffi.get_i64(slot, 0)` |
+| enum type | `i32` (`u32` or `i64` when a value needs it); each enumerator is a constant |
+| unnamed struct or union member | A record named after its parent and field, such as `event_detail` |
+| a member or parameter named like a Lumen keyword | The name with `_` added: `type` becomes `type_` |
 
-| Lumen declaration | Native representation |
-|---|---|
-| `f32` | C `float`, passed and returned at single precision |
-| `f64` | C `double`, passed and returned at double precision |
-| `i64` | Integer argument or result. A result used in Lumen must fit its hosted integer representation to preserve its value. |
-| `str` parameter | Pointer to NUL-terminated bytes for the call. Pass a length separately for an API that consumes counted bytes. |
-| `-> nil` or omitted return annotation | C `void`. The Lumen call produces `nil`. |
+Bindings cover the header and the files it includes with `#include "..."`. Files included with `<...>` belong to other libraries, so only the records needed by value are copied from them.
 
-Declare the exact widths expected by the native API. The interpreter, assembly backend, and LLVM backend all support up to 16 Win64 arguments via `cffi`, and ordinary Lumen closure calls support up to 12 explicit arguments (16 total slots including captures). [Execution limits](/docs/limitations)
+Some C declarations have no Lumen equivalent: `long double`, `static inline` functions, records under `#pragma pack`, and functions whose name is a Lumen keyword. They are listed with the reason under `# Not bound:` at the end of the file.
 
-## Dynamic loading, buffers, COM and callbacks
+`tests/interop/bindgen_headers.py` generates bindings for zlib, sqlite3 and curl, compares every record's size and alignment with the C compiler, and calls each library on every engine.
 
-- `cffi.dlopen(path) -> ptr`, `cffi.dlsym(lib, name) -> ptr`, `cffi.dlclose(lib) -> bool`, `cffi.dlerror() -> str`: load `.dll` plugins dynamically at runtime, resolve symbol addresses, and inspect loader errors.
-- `cffi.call_raw(fn_ptr, args_buf, argc, ret_kind)`: invoke any dynamically resolved function pointer with up to 16 eight-byte argument words (supporting `ptr` or `cffi.cbuf` for `args_buf`; `ret_kind` `0 = i64`, `1 = f64`, `2 = f32`).
-- `cffi.cstr_read(p) -> str` and `cffi.bytes_read(p, len) -> str`: marshal C strings or counted byte slices back into Lumen strings.
-- `cffi.cbuf(n)` creates a managed byte buffer. Use `cffi.set_*` and `cffi.get_*` at byte offsets for fields or output parameters. `cffi.addr(buffer)` obtains the buffer address. Keep the owning buffer live while native code uses it. [Buffer example](https://github.com/JamesKnight0001/Lumen/blob/main/examples/18_cbuf.lm)
-- `cffi.vcall(object, slot, args, ret_kind)` invokes a COM vtable entry. Supply the arguments after `this` as eight-byte words in a buffer, or pass `nil` for zero arguments. Return kind `1` reads a double from the floating-point return register. `cffi.guid` prepares a Windows interface ID. [COM example](https://github.com/JamesKnight0001/Lumen/blob/main/examples/com/com_demo.lm)
-- `cffi.callback(f)` obtains a native function pointer for a callback (256-slot pool). Release slots with `cffi.callback_free(cb_ptr)`. [Callback example](https://github.com/JamesKnight0001/Lumen/blob/main/examples/callback/callback_demo.lm)
+## Dynamic loading and buffers
 
-For complete Win32, Direct2D and DirectWrite usage, see the Windows examples. [Direct2D demo](https://github.com/JamesKnight0001/Lumen/blob/main/examples/DirectX/d2d_demo.lm) · [Dodge game](https://github.com/JamesKnight0001/Lumen/blob/main/examples/dodge/README.md) · [Standard-library reference](/docs/stdlib)
+import cffi provides `dlopen`, `dlsym`, `dlclose`, and `dlerror` for explicit dynamic loads. dlopen returns an opaque generational library token; dlsym returns an associated symbol token. Pass that symbol token to call_raw. Closing a library invalidates its symbol tokens immediately, so stale, closed, or double-closed handles cannot alias a later load. When `call_raw` invokes a symbol from an explicitly loaded library while one or more interpreted callbacks are active, that library is pinned to those callbacks. `dlclose` then defers OS unload until active calls finish and all callback pins are released by `callback_free` or engine shutdown. A failing load or lookup returns zero and dlerror describes it. Typed extern libraries are cached for the process lifetime.
+
+On Windows, bare DLL names use LOAD_LIBRARY_SEARCH_DEFAULT_DIRS, which excludes current-directory search. Pass an explicit path for application-local DLLs. Relative paths with a directory component are resolved to full paths; their sibling dependencies use LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR.
+
+`cffi.call_raw(symbol, args, ret_kind)` invokes a resolved symbol with a list of up to 16 integer or pointer words, for example `cffi.call_raw(add, [20, 22], 0)`. It rejects Lumen float values before native entry; use typed `extern` declarations for floating-point arguments. Return kind 0 reads an integer or pointer word, 1 reads f64, 2 reads f32, and 3 returns nil; other values fail before native entry. When the symbol is an interpreted callback pointer, kind 0 is required for a word result and kind 3 for a void result, because callback signatures cannot return floats. This is a source compatibility change from `cffi.call_raw(symbol, args_buf, argc, ret_kind)`; migrate buffer words to an integer list.
+
+`cffi.cbuf(n)` allocates a managed byte buffer. Use `cffi.set_*`, `cffi.get_*`, and `cffi.addr` to write or read fixed-width fields and pass an output buffer. Typed calls exclusively pin buffer arguments until native return, so reentrant code receives a borrow error instead of mutating a pinned buffer. Keep the owning buffer live while native code uses its address. An address obtained through addr alone cannot convey ownership or pinning to C. See `examples/18_cbuf.lm`.
+
+`cffi.utf16_buf(text)` creates NUL-terminated UTF-16LE storage for Windows *W APIs; `cffi.utf16_read(buf)` copies and validates it. Embedded NULs, missing terminators, odd buffer sizes, and invalid surrogate sequences are errors. These helpers are UTF-16; Linux wchar_t is 32-bit.
+
+`cffi.last_error()` returns errno on Linux or GetLastError on Windows, captured immediately after the most recent native call. The runtime clears the OS error value before entry. Its meaning depends on the native function's documented contract.
+
+## Callbacks
+
+The interpreter and VM callback bridge is implemented and Linux-fixture tested, but its cross-platform support gate remains open until the real Windows fixture passes. Do not treat it as a cross-platform supported API yet. `cffi.callback(fn, sig)` accepts any mix of integer, boolean, and pointer arguments up to eight words and an integer, boolean, pointer, or void result. Declared narrow integer arguments and results are normalized at the boundary; floating-point signatures are rejected. Omitted signatures mean signed `i64` arguments and result, with arity inferred from the Lumen function. The signature must match the C function pointer exactly. `cffi.callback_f64(fn)` remains available only to compiled programs and uses a separate thunk with up to eight double arguments and a double return. Compiled `cffi.callback(fn)` keeps its existing runtime contract.
+
+A Lumen error or Rust panic at the callback boundary is captured; the callback returns zero and `cffi.callback_error()` consumes the pending error message. Since zero can be a valid callback result, check for an error after any native call that could invoke a Lumen callback. The interpreter and VM clear an unconsumed callback error at the start of the next outermost native call; nested calls made by a callback preserve the current error. `cffi.callback_error_clear()` clears it explicitly.
+
+Interpreted callback release is non-blocking. Disconnect the callback from the native library before calling `cffi.callback_free`; in-flight calls finish with their rooted callable, later stale calls return zero, and a retired thunk address is never reused. Compiled callbacks retain the native runtime's existing pool contract.
+
+The callback bridge does not dispatch worker-thread calls onto the registration thread. Engine generations invalidate interpreted callback roots when an engine exits. `cffi.callback_stats(cb)` reports `active`, `in_flight`, `rejected_calls`, and the last `rejection_reason`; rejection details are readable on the registering thread. Stale calls return zero. Each argument arity and return class has a 64-registration process-lifetime limit because retired static thunk addresses cannot be safely reassigned. Disconnect native registrations before `cffi.callback_free`; compiled callbacks retain the native runtime's existing pool contract. Use `lumen build` for desktop applications whose event-loop callback lifetime is tied to native widgets or windows.
+
+## COM and native examples
+
+`cffi.vcall` calls a Windows COM vtable entry using raw argument words; `cffi.guid` creates a GUID buffer. See `examples/com/com_demo.lm`, `examples/win32ui/demo.lm`, and `examples/DirectX/d2d_demo.lm`. For building a Lumen DLL, see `dlls.md`.
+
+A native access violation cannot be caught with `try`. A compiled program flushes its output, prints `runtime error[E0006]: invalid memory access` with the source location, and exits with status 1; under `lumen run` it can end the process with no message. FFI declarations are promises about the native ABI, and a mismatch can terminate the process. Disconnect callbacks before freeing their slots.

@@ -1,5 +1,19 @@
 Run every PowerShell block from the **Lumen repository root**, the directory containing `compiler/` and `examples/`. Hosted native checks target Windows x86-64. LLVM builds use clang and lld, ASM builds use MinGW-w64 GCC, and the service and differential runners use Python 3. [Compiler and backend paths](/docs/compiler)
 
+## One-command gate
+
+`tests/gate.py` runs the suites below in order and reports each one as PASS, FAIL or SKIP with a reason. The fast level builds the debug CLI, runs the Cargo tests and runs the differential suite on the default VM engine. The full level adds clippy with warnings denied, the interpreter run of the differential suite, a sweep under `LUMEN_GC_STRESS=1` and `LUMEN_CYCLE_STRESS=1`, the C runtime harnesses, and the DLL, ABI, stack-trace, thread, freestanding and Dodge replay suites, the doc-example checker, and 200 fuzzed programs per generator. The nightly level adds 1,000 more programs per generator, from `LUMEN_FUZZ_FIRST_SEED` (default 1001). It also runs the Lumenlance, Lumen_lang and packages tests when those sibling folders sit next to this checkout.
+
+```powershell
+python .\tests\gate.py fast
+python .\tests\gate.py full
+python .\tests\gate.py nightly
+python .\tests\gate.py full --only abi,threads   # selected suites; the rest report SKIP
+python .\tests\gate.py full --list               # print the plan without running it
+```
+
+A suite that times out, runs zero cases, or is missing a required input fails. A child that prints `SKIP` and exits 0 is reported as SKIP, not PASS. Each run writes `tests/gate-report.json` (commit, platform, compiler, per-suite command, duration, exit code, case counts and reasons) and keeps every suite's output under `tests/.gate-logs/<run id>/`. Pass `--scope checkout` to leave out the sibling repositories. `ci.yml` runs the full level this way on Linux and Windows, and `nightly.yml` runs the nightly level with new seeds each night. Both keep the report and logs as artifacts.
+
 ## Cargo tests and CLI
 
 Run the tracked Rust unit and integration tests, then build the debug CLI used in the examples below. Rebuild it after editing the embedded C runtime. [Cargo manifest](https://github.com/JamesKnight0001/Lumen/blob/main/compiler/Cargo.toml) · [Integration tests](https://github.com/JamesKnight0001/Lumen/blob/main/compiler/tests/integration.rs)
@@ -37,15 +51,50 @@ foreach ($backend in 'llvm', 'asm') {
 }
 ```
 
-## Local differential suite
+## Differential suite
 
-The root ignore rules cover `tests/` and `bench/`. Selected regression files and goldens are tracked explicitly. The broader corpus and the runner `tests/run_tests.py` are local to development checkouts. Where both are present, the runner uses the debug CLI built above by default. Leave `LUMEN_NO_OPT` unset so the first pass exercises the optimizer. [Ignore rules](https://github.com/JamesKnight0001/Lumen/blob/main/.gitignore) · [Cargo cases using tracked fixtures](https://github.com/JamesKnight0001/Lumen/blob/main/compiler/tests/integration.rs)
+The runner `tests/run_tests.py`, its cases, the goldens in `tests/expected/` and the harnesses under `tests/` are tracked, and CI runs the runner on every push. Loose benchmark scripts in `tests/` and `bench/` stay local. The runner uses the debug CLI built above by default; set `LUMEN_BIN` to test another build. Leave `LUMEN_NO_OPT` unset so the first pass exercises the optimizer. [Ignore rules](https://github.com/JamesKnight0001/Lumen/blob/main/.gitignore) · [Cargo cases using tracked fixtures](https://github.com/JamesKnight0001/Lumen/blob/main/compiler/tests/integration.rs)
 
 ```powershell
 python .\tests\run_tests.py
 ```
 
 For each `both` case the runner compares the interpreter, explicit LLVM and ASM executables, and the expected text after normalizing newlines. It repeats the interpreter and LLVM runs with `LUMEN_NO_OPT=1`. For a release CLI, build with `cargo build --release --manifest-path .\compiler\Cargo.toml` and set `$env:LUMEN_TEST_COMPILER = (Resolve-Path .\compiler\target\release\lumen.exe).Path` before running the suite. The runner iterates its `CASES` list using a fixed temporary executable, so run one copy at a time.
+
+## Differential fuzzing
+
+`tests/fuzz/run_fuzz.py` runs five program generators and compares the
+engines on each program. The interpreter is the reference. The strict VM runs
+every program, and LLVM and ASM builds run every fifth. `gen.py` covers
+arithmetic, control flow, functions, lists and maps. `gen2.py` covers string,
+list and map methods, float spelling, structs and errors. `gen3.py` covers
+48-bit wrapping, bit operations, enums with `match`, closures and nested
+lists. `gen4.py` covers loops, `try` and early exits. `gen5.py` covers values
+kept across calls: methods, closures that update captured variables, default
+arguments, recursion with many parameters, shared lists, maps and structs,
+payload enums and `defer`. A program is flagged when an engine's output differs, the reference
+stops on an error, an engine times out, a build fails, or an engine prints
+nothing.
+
+```powershell
+python .\tests\fuzz\run_fuzz.py                       # 200 seeds per generator (the full gate)
+python .\tests\fuzz\run_fuzz.py --seeds 1000 --first-seed 1001   # the nightly size
+python .\tests\gate.py nightly                         # full, plus fuzz-nightly
+```
+
+Each flagged program is saved under `tests/fuzz/failures/gen<g>-<seed>/`
+(ignored by Git). The directory holds `source.lm`, every engine's raw stdout
+and stderr, and `meta.json` with the commands, environment, exit codes,
+reasons and a `replay` line. Generation is deterministic, so the replay line
+regenerates the same program in any directory. Add `--no-opt` to compare with
+the Lumen optimizer off. `LUMEN_BIN` or `--lumen` selects the compiler.
+
+## C interop oracles
+
+- `python tests/interop/layout.py` compares repr(C) `sizeof`, `alignof` and `offsetof` with C. It runs on every host engine and, through clang, on every target.
+- `python tests/interop/call_abi.py` builds one C library and one C driver from a case table, and makes the same `extern` calls from Lumen. Scalar and pointer cases must print C's values on all four engines. By-value struct cases must match on LLVM and ASM, and the interpreted engines must reject them.
+- `python tests/interop/bindgen_headers.py` runs `lumen bindgen` on `bindgen_sample.h` and, when the C compiler finds them, on the zlib, sqlite3 and curl headers. The bindings must compile, match C's record sizes and alignments, and give C's results on all four engines. A header that is not installed is reported as SKIP.
+- To prove a check compares something, run `--mutate CASE.INDEX=TYPE`, for example `--mutate mixed.1=f64`. That declares one parameter wrongly, and the run must fail.
 
 ## Optional C runtime checks
 

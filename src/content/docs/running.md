@@ -23,12 +23,12 @@ The following examples use `lumen` from `PATH` and the repository root as their 
 
 ```powershell
 lumen run examples/01_hello.lm
-lumen run --vm examples/01_hello.lm
+lumen run --interp examples/01_hello.lm
 lumen -c 'let double = fn(x) = x * 2; print(double(21))'
 lumen run examples/project/main.lm
 ```
 
-The snippet prints `42`. Pass `--vm` (or set `LUMEN_VM=1`) to execute via the faster register bytecode VM (`LUMEN_VM_STRICT=1` disables automatic fallback to the tree-walking interpreter for low-level pointer/extern constructs). `-e` is an alias for `-c`. Give `run` or `build` the project entry file and the compiler follows its imports. A file can contain top-level statements, a `main` function, or both. [Imports](/docs/imports)
+The snippet prints `42`. `lumen run` executes with the register bytecode VM by default. Pass `--interp` (or set `LUMEN_VM=0`) to select the tree-walking interpreter. VM selection is strict: unsupported constructs produce an error before the program runs. Add `--allow-fallback` to let an unsupported VM program run in the interpreter instead; the diagnostic names the fallback reason. `LUMEN_VM_STRICT=1` remains an explicit strict setting. Typed extern calls, dynamic library access and shared FFI helpers are supported by both engines on x86-64 Linux and Windows; interpreter/VM callback runtime support is still awaiting its Windows gate. FFI declarations must match the actual native ABI or can corrupt memory or crash the process; disconnect native registrations before calling `cffi.callback_free`. A program that imports `thread` and calls `spawn` runs as a temporary native build instead, because OS threads need the native runtime; it receives the arguments after the source file. `LUMEN_VM_DUMP=1` prints each function's VM bytecode to stderr before the program runs, which shows, for example, whether the optimizer inlined a call. `-e` is an alias for `-c`. Give `run` or `build` the project entry file and the compiler follows its imports. A file can contain top-level statements, a `main` function, or both. [Imports](/docs/imports)
 
 ## Build a Windows executable
 
@@ -56,11 +56,12 @@ Lumen chooses LLVM when it detects both Clang and an LLVM linker. Otherwise it s
 | `--no-cache` | Bypass the incremental `.lumen_cache/<hash>.o` object cache. |
 | `-L dir`, `-l lib` | Pass native library search directories and libraries to the linker. |
 | `--icon image.ico` | Embed a Windows executable icon (supports `.ico` or `.png` wrapped into ICO) in LLVM or assembly builds. |
+| `--windows-gui` | Use the Windows GUI subsystem for a Windows executable so desktop apps do not open a console window. |
 | `--native` | Enable `-march=native` on native builds (equivalent to `LUMEN_MARCH=native`). |
-| `--message-format json` | Emit structured JSON diagnostics with `E0001`–`E0006` error codes, lines, and columns. |
+| `--message-format json` | Emit structured JSON diagnostics with `E0001`–`E0006` error codes, lines, and columns. `file` names the file that holds the error, which is an imported module's path (relative to the working directory) when the error is inside one. Type errors use code `E0004` and kind `type`. |
 | `--repro` | Write a JSON build report next to the output. [Build reports](/docs/toolchain) |
 
-The hosted LLVM executable build passes `-O3` to Clang by default, configurable with `LUMEN_LLVM_OPT`. The hosted assembly executable build passes `-O3 -flto` to GCC by default, configurable with `LUMEN_CC_OPT`. Set `LUMEN_NO_OPT=1` to disable the shared AST optimizer when comparing behavior. [Performance](/docs/performance)
+The hosted LLVM executable build passes `-O3` to Clang by default, configurable with `LUMEN_LLVM_OPT`. The hosted assembly executable build passes `-O3 -flto=auto` to GCC by default (link-time optimization in parallel jobs), configurable with `LUMEN_CC_OPT`. Set `LUMEN_NO_OPT=1` to disable the shared AST optimizer when comparing behavior. [Performance](/docs/performance)
 
 ## The REPL
 
@@ -94,7 +95,7 @@ A line ending in `:` starts a multiline submission. Enter a blank line to evalua
 | `lumen decls file.lm` | Parses one file and prints declaration spans as TSV, before resolving imports. |
 | `lumen fmt [paths...] [--check\|--stdin]` | Formats `.lm` sources with `.lumenfmt.toml` config support, preserving comments and raw/f-strings. |
 | `lumen doc [path] [-o dir] [--format md\|html] [--pub-only]` | Extracts API signatures (`trait`, `enum`, `struct`, `impl`, `extern`) and doc comments into Markdown or searchable HTML. |
-| `lumen test [path] [--filter name] [--ignored] [--all-backends] [--format text\|json\|junit]` | Discovers `@test` functions (`@ignore`, `@should_panic`, `assert_eq`) and runs them in parallel. |
+| `lumen test [path] [--filter name] [--ignored] [--all-backends] [--format text\|json\|junit]` | Discovers `@test` functions (`@ignore`, `@should_panic`, `assert_eq`) and runs them in parallel; `--jobs N` sets the worker count. Each file starts with no objects left by an earlier file, so `gc.live()` checks do not depend on file order. |
 | `lumen bench [path]` | Runs `@bench` microbenchmarks with warmup, iteration counts, and `ns/iter` stats. |
 | `lumen cov <file.lm> [--format text\|json]` | Measures executed source line coverage in the interpreter. |
 | `lumen lint [path] [--format text\|json]` | Runs static lint checks (unused locals, unmutated `mut`, shadowing, missing export types). |
@@ -108,5 +109,7 @@ A line ending in `:` starts a multiline submission. Enter a blank line to evalua
 ## Projects, packages and updates
 
 `lumen new myproject` creates a directory containing `main.lm`, `README.md` and `.gitignore`. Use `lumen init` in an empty directory to write those files there. `lumen install` restores manifest dependencies (`--locked` / `--offline`), `lumen add` / `lumen remove` manage dependencies, `lumen tree` / `lumen outdated` / `lumen audit` inspect dependency graphs and lockfile `tree_sha256` integrity, `lumen publish` packages for distribution, `lumen upgrade` checks release `SHA256SUMS`, and `lumen venv <dir>` creates an isolated package environment. [Packages and environments](/docs/imports)
+
+For the experimental Linux GTK4 and Windows Win32 desktop starter, run `lumen new --template desktop myproject`, or `lumen new --template desktop .` in an empty directory. Existing projects are not overwritten. See the [native desktop guide](https://github.com/JamesKnight0001/Lumen/blob/main/docs/lumen/desktop-ui.md) for build requirements, supported APIs, and platform limits.
 
 `lumen update` obtains its download source from `LUMEN_UPDATE_URL`, which takes a GitHub release repository or a direct compiler URL. `LUMEN_UPDATE_SHA256` pins the expected digest. `LUMEN_UPDATE_SMOKE=1` also runs a version check on the staged executable before replacement. The previous compiler is retained as `lumen.old.exe`. [Toolchains and integrity](/docs/toolchain)

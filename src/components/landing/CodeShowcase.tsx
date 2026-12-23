@@ -83,7 +83,7 @@ export function CodeShowcase() {
   const [sample, setSample] = useState(SAMPLES[0]);
 
   return (
-    <div className="overflow-hidden rounded-3xl border border-line bg-surface">
+    <div className="showcase">
       <div role="group" aria-label="Code example" className="choices">
         {SAMPLES.map((item) => (
           <button
@@ -96,12 +96,13 @@ export function CodeShowcase() {
           </button>
         ))}
       </div>
-      <div className="grid gap-5 p-3 sm:p-6 lg:grid-cols-[1.5fr_1fr]" key={sample.id}>
+      <div className="sample" key={sample.id}>
         <CodeBlock code={sample.code} lang="lumen" title={sample.id + ".lm"} animate className="!my-0 min-w-0" />
-        <div className="rise flex flex-col justify-center px-3 pb-4 sm:p-5">
-          <h3 className="flex items-center gap-2 font-mono text-sm text-fg-muted"><Terminal size={17}/> Output</h3>
+        <div className="sample-notes rise">
+          <h3 className="output-label"><Terminal size={17}/> Output</h3>
           <pre className="my-4 text-sm leading-relaxed text-fg-strong">{sample.out.join("\n")}</pre>
-          <p className="border-t border-line pt-5 text-sm leading-relaxed text-fg-muted">{sample.note}</p>
+          <h3>{sample.label}</h3>
+          <p>{sample.note}</p>
           <Link className="guide-link self-start text-sm" to={"/docs/" + sample.guide}>
             Read the guide <ArrowRight size={15} />
           </Link>

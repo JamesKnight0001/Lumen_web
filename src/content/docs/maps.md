@@ -47,6 +47,9 @@ print(ages.get("bo"))        # nil       (no default → nil if missing)
 print(ages.get("bo", 0))     # 0         (your default)
 ```
 
+The default is an ordinary argument, so it is evaluated even when the key is
+there.
+
 ## Reading the contents
 
 ```lumen
@@ -56,7 +59,7 @@ print(ages.values())     # [31, 25, 41]
 print(ages.items())      # [["ana", 31], ["bo", 25], ["cy", 41]]
 print(ages.remove("bo")) # 25    (deletes the key, returns its value)
 ages["bo"] = 26
-print(ages.keys())       # ["ana", "cy", "bo"] (reinsertion appends)
+print(ages.keys())       # ["ana", "cy", "bo"]  (reinsertion appends)
 ```
 
 ## Iterating

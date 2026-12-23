@@ -14,9 +14,14 @@ print(v)                     # Vec2(x: 3.0, y: 4.0)
 ## Constructing and reading
 
 In a named construction such as `Vec2(y: 4.0, x: 3.0)`, you can supply
-fields in any order. Omitted fields start as `nil` on a managed struct.
+fields in any order; their values are evaluated in the order you write them. Omitted fields start as `nil` on a managed struct.
 Duplicate and unknown field names are errors. Printing a struct shows its
 fields in declaration order.
+
+Field types are checked when the compiler can see them: a constructor
+argument, or an assignment such as `p.x = v` when `p` is known to be a `P`.
+A value whose type is only known at run time is not converted or checked,
+so an `f64` field given the integer `1` holds `1`.
 
 ## Methods: `impl`
 

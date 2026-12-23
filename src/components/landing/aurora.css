@@ -1,0 +1,74 @@
+.sky {
+  --zenith: #0a1844;
+  --dusk: #365eb5;
+  --skyline: #9dc7f4;
+  --sun: #a9f9ff;
+  --ridge: #354e94;
+  --valley: #1e346c;
+  --rock: #0d2046;
+  --road: #0b2142;
+  --ice: #19426c;
+  --edge: #69edea;
+  background: var(--horizon);
+}
+[data-theme="light"] .sky {
+  --zenith: #6cb7f4;
+  --dusk: #f2c6c1;
+  --skyline: #ffe0ce;
+  --sun: #fffbe4;
+  --ridge: #8d9eda;
+  --valley: #4c70ae;
+  --rock: #243f70;
+  --road: #aaceec;
+  --ice: #86b6e0;
+  --edge: #f2ffff;
+}
+.alpine {
+  position: absolute;
+  width: min(66%, 1180px);
+  right: max(0px, (100% - 1800px)/2);
+  top: 50%;
+  transform: translateY(-50%);
+  overflow: visible;
+}
+.runner {
+  z-index: 1;
+  pointer-events: none;
+  /* Keep the plume clear of the wordmark after the text column reaches its cap. */
+  --offset: clamp(0px, 35vw - 503px, 99px);
+  translate: var(--offset) calc(var(--offset) * -.12278);
+}
+.sky::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg,var(--horizon) 28%,var(--veil) 36%,transparent 54%),
+    linear-gradient(transparent 76%,var(--horizon));
+}
+.ranges { animation: race 19.2s linear infinite; }
+.tracks { animation: race .8s linear infinite; }
+@keyframes race { to { transform: translateX(-1000px); } }
+.sky:is(.paused,.offscreen) * { animation-play-state: paused; }
+@media (min-width: 1800px) {
+  .sky::after {
+    background: linear-gradient(90deg,var(--horizon) calc(50% - 320px),var(--veil) calc(50% - 155px),transparent calc(50% + 90px)),
+      linear-gradient(transparent 76%,var(--horizon));
+  }
+}
+@media (min-width: 2000px) {
+  .sky::after {
+    background: linear-gradient(90deg,var(--horizon) calc(50% - 320px),var(--veil) calc(50% - 155px),transparent calc(50% + 90px), transparent calc(50% + 760px),var(--horizon) calc(50% + 1050px)),
+      linear-gradient(transparent 76%,var(--horizon));
+  }
+}
+@media (max-width: 1050px) {
+  .sky::after { background: linear-gradient(90deg,var(--horizon) 33%,var(--veil) 41%,transparent 58%),linear-gradient(transparent 72%,var(--horizon) 92%); }
+}
+@media (max-width: 850px) {
+  .alpine { width: 100%; }
+
+  .sky::after { background: linear-gradient(var(--horizon),transparent 18% 86%,var(--horizon)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .alpine * { animation: none; }
+}

@@ -34,7 +34,7 @@ const COLUMNS: { title: string; links: { label: string; to: string; external?: b
 
 export function Footer() {
   return (
-    <footer className="border-t border-line">
+    <footer className="site-footer">
       <div className="mx-auto grid max-w-7xl gap-10 px-6 py-14 md:grid-cols-[1.4fr_repeat(3,1fr)]">
         <div>
           <Logo />

@@ -133,5 +133,7 @@ export fn add(a: i64, b: i64) -> i64:
 ## Foreign callbacks
 
 Use `cffi.callback(f)` in a compiled program when a native API needs a
-function pointer. The callback accepts up to four integer or pointer
-arguments. See [FFI](/docs/ffi).
+function pointer. The callback accepts up to eight integer or pointer
+arguments. Runtime errors are captured at the native boundary; use
+`cffi.callback_error()` to retrieve and clear the first pending message. See
+[FFI](/docs/ffi).

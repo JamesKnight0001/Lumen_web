@@ -15,8 +15,8 @@ print(math.hypot(sides[0], sides[1]))    # 5.0
 | `print(...)` | print values (space-separated) and a newline | `print(1, "x")` -> `1 x` |
 | `len(x)` | byte length of a string, or number of list elements or map entries | `len([1,2,3])` -> `3` |
 | `str(v)` | value -> its string form | `str(3.5)` -> `"3.5"` |
-| `int(v)` | truncate a float toward zero or parse integer text | `int(3.9)` -> `3` |
-| `float(v)` | convert an integer or parse numeric text | `float(2)` -> `2.0` |
+| `int(v)` | truncate a float toward zero or parse integer text; text must be a whole integer after surrounding whitespace, or it raises | `int(3.9)` -> `3`, `int(" 7 ")` -> `7`, `int("12abc")` raises |
+| `float(v)` | convert an integer or parse numeric text (decimal with optional exponent, `inf`, `nan`); other text raises | `float(2)` -> `2.0`, `float("1e3")` -> `1000.0` |
 | `abs(n)` | absolute value (int or float) | `abs(-7)` -> `7` |
 | `min(list)` | smallest numeric element | `min([3,1,4])` -> `1` |
 | `max(list)` | largest numeric element | `max([3,1,4])` -> `4` |
@@ -51,7 +51,7 @@ print(math.hypot(sides[0], sides[1]))    # 5.0
 | `s.lower()` | lowercase copy | `"HI".lower()` -> `"hi"` |
 | `s.title()` | title-case each word | `"hi there".title()` -> `"Hi There"` |
 | `s.contains(sub)` | substring test | `"hello".contains("ell")` -> `true` |
-| `s.find(sub)` | byte index of first match, or `-1` | `"hello".find("ll")` -> `2` |
+| `s.find(sub)`, `s.find(sub, start)` | byte index of the first match at or after `start` (default `0`; negative counts from the end), or `-1` | `"a,b,c".find(",", 2)` -> `3` |
 | `s.replace(old,new)` | replace every occurrence | `"a,b".replace(",",";")` -> `"a;b"` |
 | `s.starts_with(p)` | prefix test | `"hello".starts_with("he")` -> `true` |
 | `s.ends_with(p)` | suffix test | `"hello".ends_with("lo")` -> `true` |
@@ -81,6 +81,10 @@ f-strings interpolate any expression: `f"sum is {a + b}"`. For slicing and the
 | `xs.push(v)` | append in place | `xs.push(4)` |
 | `xs.pop()` | remove + return the last | `xs.pop()` -> last element |
 | `xs.insert(i,v)` | insert at index `i` in place | `xs.insert(0,9)` |
+| `xs.extend(ys)` | append every item of `ys` in place | `xs.extend([4,5])` |
+| `xs.remove(v)` | delete the first item equal to `v`; raises if none | `[1,2,1].remove(1)` -> list is `[2,1]` |
+| `xs.clear()` | remove every item in place | `xs.clear()` -> list is `[]` |
+| `xs.copy()` | new list with the same items (shallow) | `[1,2].copy()` -> `[1,2]` |
 | `xs.contains(v)` | membership test | `[1,2].contains(2)` -> `true` |
 | `xs.index(v)` | index of first match, or `-1` | `[10,20,30].index(20)` -> `1` |
 | `xs.count(v)` | how many equal `v` | `[1,2,2,3].count(2)` -> `2` |
@@ -187,6 +191,18 @@ os.rmdir("out")
 arguments include the CLI and the script. A native executable receives
 its own command line.
 
+File paths, environment variables, arguments and command lines are UTF-8
+text on every platform, including Windows:
+
+```lumen
+import os
+print(os.setenv("CAFÉ", "crème"), os.getenv("CAFÉ") == "crème")  # true true
+print(os.write("menu ✓.txt", "thé\n"))  # true
+print(os.exists("menu ✓.txt"), os.remove("menu ✓.txt"))  # true true
+```
+
+`os.setenv` returns `false` for a name that is empty or contains `=`.
+
 ## The `rand` module (`import rand`)
 
 The generator uses SplitMix64. Set a seed to repeat a sequence.
@@ -194,8 +210,8 @@ The generator uses SplitMix64. Set a seed to repeat a sequence.
 ```lumen
 import rand
 rand.seed(42)
-print(rand.int(1, 6))   # a dice roll - same every run for this seed
-print(rand.float())     # 0.0 <= x < 1.0
+print(rand.int(1, 6))   # 2  (a dice roll, the same every run for this seed)
+print(rand.float())     # 0.1599103928769201  (0.0 <= x < 1.0)
 ```
 
 `rand.seed(n)`, `rand.int(lo, hi)` (inclusive), and `rand.float()` (`[0.0, 1.0)`).
@@ -205,7 +221,7 @@ For a time-dependent seed, import `os` and call `rand.seed(os.time())`.
 
 ```lumen
 import time
-print(time.format(0))   # "1970-01-01 00:00:00"  (UTC, deterministic)
+print(time.format(0))   # 1970-01-01 00:00:00  (UTC, deterministic)
 time.sleep(100)         # pause 100 ms
 ```
 
@@ -230,6 +246,45 @@ print(data["n"])                                  # 3
 `json.stringify(v)` (lists->arrays, maps->objects, `nil`->`null`, functions/structs
 ->`null`) and `json.parse(s)` (objects->maps, arrays->lists, or `nil` if invalid).
 
+## The `csv` module (`import csv`)
+
+`csv` reads and writes comma-separated values, or values separated by any
+other single character. It is written in Lumen and compiled into the
+toolchain, so it behaves the same on every engine. A project file named
+`csv.lm`, or a `csv` package dependency, takes its place.
+
+| Function | Result |
+| --- | --- |
+| `csv.parse(text, delimiter = ",")` | A list of rows. Each row is a list of strings. A `text` that is not a string raises `csv.parse: expected a string, got i64`. |
+| `csv.parse_records(text, delimiter = ",")` | One map per row, keyed by the header row. A short row gets `""` for its missing fields, extra fields are dropped, and blank lines are skipped. |
+| `csv.stringify(rows, delimiter = ",")` | The text for `rows`, with quotes only where a field needs them. `nil` writes an empty field. |
+| `csv.stringify_records(records, fields, delimiter = ",")` | A header line of `fields`, then one line per map. A missing key writes an empty field. |
+
+A field that starts with `"` can hold the delimiter and line breaks. `""`
+inside it stands for one quote. Both `\n` and `\r\n` end a row.
+
+```lumen
+import csv
+
+let text = "name,city\nana,\"Lyon, FR\"\nbo,Oslo\n"
+let rows = csv.parse(text)
+print(rows.len())             # 3
+print(rows[1][1])             # Lyon, FR
+for p in csv.parse_records(text):
+    print(p["name"], p["city"])
+print(csv.parse("a;b;c", ";")[0][2])  # c
+print(csv.stringify([["id", "note"], [1, "say \"hi\""]]))
+```
+
+The loop prints `ana Lyon, FR` and `bo Oslo`. The last line prints the
+header `id,note` and then `1,"say ""hi"""`.
+
+A quoted field without a closing quote and a delimiter that is not one
+character raise an error that names the function. The names match the
+`csv` package, so a program that imports it runs the same without it. The
+native `encoding.csv_parse` and `encoding.csv_stringify` remain, and
+they are faster on inputs with many quoted fields.
+
 ## The `net` module (`import net`)
 
 The `net` module provides TCP and UDP sockets on Windows through Winsock.
@@ -253,6 +308,7 @@ protocols.
 | `net.set_blocking(sock, on)` | Set blocking (`1`) or non-blocking (`0`) mode | `0`, or `-1` |
 | `net.set_opt(sock, name, val)` | Set a socket option (see below) | `0`, or `-1` |
 | `net.poll(sock, ms)` | Wait up to `ms` (`-1` = forever) for readiness; bit `1`=readable, bit `2`=writable | bitmask, or `-1` |
+| `net.poll_many(socks, ms)` | Wait up to `ms` (`-1` = forever) until any socket in the list is readable (a pending connection on a listener, data, or a closed peer) | list of ready sockets, empty on timeout |
 | `net.resolve(host)` | Resolve a hostname to a dotted IPv4 string | IP string, or `nil` |
 | `net.local_port(sock)` | The local port a socket is bound to (useful after `port=0`) | port, or `-1` |
 | `net.errno()` | The last socket error code (Winsock `WSAGetLastError`) | int |
@@ -291,8 +347,7 @@ See the [loopback socket example](https://github.com/JamesKnight0001/Lumen/blob/
 
 ## The `cffi` module (`import cffi`)
 
-Use `cffi` to construct C buffers, pass out-parameters, call COM methods,
-and register callbacks. See [calling foreign code](/docs/ffi).
+Use cffi to construct C buffers, pass out-parameters, call COM methods, register callbacks, and load native libraries. The interpreter/VM callback bridge has passed Linux fixtures; its Windows runtime gate is pending, so it is not yet claimed as cross-platform support. Floating-point callbacks remain available to compiled programs. See [calling foreign code](/docs/ffi). A declaration that does not match the native function can crash the process. Disconnect native registrations before cffi.callback_free.
 
 A `cbuf` is a fixed-size byte buffer. You write typed fields at byte offsets, then
 hand it to an `extern` function, which receives its data pointer. Fields are
@@ -308,12 +363,19 @@ corrupting anything.
 | `cffi.set_f32/f64(b, off, v)` | write a float/double field |
 | `cffi.get_i8/i16/i32/i64(b, off)` | read a signed integer field |
 | `cffi.get_ptr(b, off)` / `cffi.get_f32/f64(b, off)` | read pointer / float field |
-| `cffi.peek_i64/i32(addr)` | read an int through a raw pointer (e.g. a callback's `lParam`) |
+| `cffi.peek_i64/i32/i16(addr)` | read an integer through a raw pointer (e.g. a callback's `lParam`); caller must provide a valid readable address |
 | `cffi.poke_i64/i32(addr, v)` | write an int through a raw pointer |
 | `cffi.str_ptr(s)` | a Lumen string's `char*`, as an int (to store in a struct field) |
 | `cffi.guid(s)` | parse `"xxxxxxxx-xxxx-…"` into a 16-byte cbuf in Windows GUID layout |
 | `cffi.vcall(obj, slot, args, ret_kind)` | call COM method `slot` on `obj` through its vtable |
-| `cffi.callback(fn)` | turn a Lumen `fn` into a C function pointer (compiled programs only) |
+| cffi.callback(fn[, signature]) | experimental interpreter/VM bridge (Linux fixture passed; Windows gate pending); accepts up to eight integer, boolean, or pointer arguments and an integer, boolean, pointer, or void result; omitted signature assumes signed 64-bit words |
+| cffi.callback_f64(fn) | register a floating-point callback in compiled programs; interpreter and VM registration is rejected |
+| cffi.callback_free(ptr) | deactivate an interpreted callback; in-flight calls finish, stale calls return zero, and its thunk address is never reused; 64 registrations per arity and return class per process; disconnect native registrations first |
+| cffi.callback_stats(ptr) | read `active`, `in_flight`, `rejected_calls`, and last `rejection_reason` on the registering thread |
+| cffi.callback_error() / cffi.callback_error_clear() | consume or clear the first Lumen error or panic captured at an interpreted callback boundary; nil if none. An unconsumed error clears at the next outermost native call. |
+| cffi.dlopen(path) / cffi.dlsym(lib, name) | dynamically load a library and resolve an exported function address |
+| cffi.dlclose(lib) / cffi.dlerror() | invalidate library and symbol handles immediately; unload waits for active calls and callback pins created when `call_raw` uses the library while interpreted callbacks are active; read the last loader error |
+| cffi.call_raw(fn_ptr, args, ret_kind) | invoke a function pointer with a list of up to 16 integer/pointer words; float values and return selectors outside 0–3 are rejected; callback pointers require 0 for word or 3 for void returns |
 
 On `cffi.vcall`: `args` is a cbuf of 8-byte argument words (or `nil`), and
 `ret_kind` is `0` for an int/HRESULT/pointer return or `1` for `f64`. The `this`
@@ -348,16 +410,98 @@ Working examples cover [COM](https://github.com/JamesKnight0001/Lumen/blob/main/
 | `crypto` | `sha256`, `sha512`, `blake3`, `hmac_sha256`, `hkdf_sha256`, `pbkdf2_sha256`, `argon2id`, `aes_gcm_encrypt`/`decrypt`, `chacha20_poly1305_encrypt`/`decrypt`, `x25519_*`, `ed25519_*`, `fnv1a`, `crc32`, `random_bytes`, `random_hex`, `ct_eq`, `zeroize` |
 | `regex` | Linear-time Thompson NFA: `is_valid`, `is_match`, `find`, `find_all`, `replace`, `replace_all`, `split`, compiled handles (`compile`, `compile_flags`, `captures`, `*_compiled`, `free`) |
 | `proc` | `run`, `shell`, `output`, `which`, streaming `spawn`/`write_stdin`/`close_stdin`/`read_stdout`/`read_stderr`/`try_wait`/`wait`/`kill` |
-| `http` | `url_encode`, `url_decode`, `get`, `post`, `request`, `request_ex`, HTTP server (`server_listen`, `server_accept`, `server_respond`, `server_close`) |
+| `http` | `url_encode`, `url_decode`, `get`, `post`, `request`, `request_ex`, HTTP server (`server_listen`, `server_accept`, `server_next`, `server_respond`, `server_close`) |
 | `tensor` | 2D tensors (`zeros`, `ones`, `matmul`, `softmax`, …) and N-D tensors with autograd (`nd_zeros`, `nd_reshape`, `nd_transpose`, `nd_slice`, `nd_matmul`, `nd_set_requires_grad`, `nd_backward`, `nd_grad`) |
 | `set` / `deque` / `heap` | Hash set (`new`, `from_list`, `add`, `has`, `union`, `intersect`, `diff`), double-ended queue (`push_front/back`, `pop_front/back`), and binary min-heap (`push`, `pop`, `peek`) |
 | `bigint` / `decimal` | Arbitrary-precision integers (`from_int`, `from_hex`, `add`, `mul`, `pow`, …) and fixed-scale decimal arithmetic (`add`, `sub`, `mul`, `div`, `round`, `to_float`) |
-| `io` / `encoding` / `compress` | Buffered file/stdin streams (`open`, `read_line`, `write`, `signal_trap`), `csv`/`toml`/`yaml`/`xml`/`msgpack`/`b64url`, `deflate`/`inflate`/`gzip`/`zlib`/`tar`/`zip`/`zstd` |
+| `io` / `encoding` / `compress` | Buffered file/stdin streams (`open`, `read_line`, `write`, `flush_stdout`, `signal_trap`), `csv`/`toml`/`yaml`/`xml`/`msgpack`/`b64url`, `deflate`/`inflate`/`gzip`/`zlib`/`tar`/`zip`/`zstd` |
 | `datetime` / `log` / `cli` / `uuid` | UTC & monotonic clocks + date formatting/parsing, leveled logging, CLI flag parser, `v4`/`v7` UUIDs |
-| `url` / `ws` / `sqlite` | URL parser/builder/query strings, WebSocket client/server (`connect`, `accept`, `send_text`, `recv`), embedded SQLite (`open`, `exec`, `query`, `close`) |
+| `url` / `ws` / `sqlite` | URL parser/builder/query strings, WebSocket client/server (`connect`, `accept`, `send_text`, `recv`), embedded SQLite (`open`, `exec`, `query`, `exec_params`, `query_params`, `error`, `close`) |
 | `atomic` / `thread` / `parallel` / `sync` / `simd` / `gpu` / `arena` | Lock-free atomics, OS threads, work pool, mutexes/barriers/channels, AVX2+FMA SIMD kernels, CUDA GPU compute, and bump arenas |
 
+To serve several requests on one connection, respond with a `Connection: keep-alive` header and read the next request with `http.server_next(conn)`, which returns `nil` (and closes the connection) when the client is done. Clients must wait for each response before sending the next request; pipelined requests are not supported.
+
+```lumen,no-run: serves forever on port 8080
+import http
+
+fn main():
+    let srv = http.server_listen("127.0.0.1", 8080)
+    while true:
+        let req = http.server_accept(srv)
+        while req != nil:
+            http.server_respond(req["conn"], 200, {"Connection": "keep-alive"}, f"hello {req['path']}")
+            req = http.server_next(req["conn"])
+```
+
+One thread can also serve many clients: wait on the listener and every connection with `net.poll_many`, and handle only the sockets it returns. There is no limit on the number of sockets (Windows uses `WSAPoll`, other systems `poll`).
+
+```lumen,no-run: serves forever on port 8080
+import net
+
+fn main():
+    let srv = net.listen("127.0.0.1", 8080)
+    let clients = []
+    while true:
+        let socks = [srv]
+        socks.extend(clients)
+        for s in net.poll_many(socks, -1):
+            if s == srv:
+                clients.push(net.accept(srv))
+            else:
+                let data = net.recv(s, 65536)
+                if data == nil or data == "":
+                    net.close(s)
+                    clients.remove(s)
+                else:
+                    net.send(s, data)
+```
+
+A native build buffers `print` output fully when stdout is a pipe or a file, and the interpreter and VM write each line. Call `io.flush_stdout()` after a line that another process waits for, such as the port a server prints.
+
+To serve many clients at once, accept connections with `net.accept` and give each one its own thread. `thread.detach(h)` lets a thread release its resources when it finishes instead of waiting for `thread.join`; do not join a detached handle. A program that calls `thread.spawn` needs the native runtime, so `lumen run` builds it with the LLVM backend into a temporary executable and runs that.
+
+```lumen,no-run: serves forever on port 8080
+import http
+import net
+import thread
+
+fn serve(conn):
+    let req = http.server_next(conn)
+    while req != nil:
+        http.server_respond(conn, 200, {"Connection": "keep-alive"}, f"hello {req['path']}")
+        req = http.server_next(conn)
+    return 0
+
+fn main():
+    let srv = http.server_listen("127.0.0.1", 8080)
+    while true:
+        # detach: the thread frees its own handle when the client leaves
+        thread.detach(thread.spawn(serve, net.accept(srv)))
+```
+
+The HTTP server refuses a request whose `Content-Length` exceeds 64 MiB (`server_accept` returns `nil`), and `server_respond` raises an error if a header name or value contains a carriage return or line feed, which would otherwise let the value inject extra headers. Responses carry the standard reason phrase for the status code (for example `403 Forbidden`).
+
 `proc.run` and `proc.shell` return `{"status": int, "stdout": str, "stderr": str, "ok": bool}`. `http.get/post/request` return `{"status": int, "body": str, "headers": map, "ok": bool}` (or `nil` on transport failure).
+
+## SQLite with parameters
+
+`sqlite` loads the system SQLite library at run time (`winsqlite3.dll` ships with Windows; `libsqlite3` on Linux and macOS). Pass values through `?` placeholders with `exec_params` and `query_params` instead of building SQL text, so a value can never change the statement. Parameters may be `int`, `float`, `str`, `bool` or `nil`.
+
+```lumen
+import sqlite
+
+fn main():
+    let db = sqlite.open(":memory:")
+    sqlite.exec(db, "CREATE TABLE users(id INTEGER PRIMARY KEY, name TEXT, score REAL)")
+    sqlite.exec_params(db, "INSERT INTO users(name, score) VALUES (?, ?)", ["ann", 9.5])
+    for row in sqlite.query_params(db, "SELECT name, score FROM users WHERE score > ?", [5]):
+        print(row["name"], row["score"])        # ann 9.5
+    if not sqlite.exec(db, "SELEC 1"):
+        print(sqlite.error(db))                 # near "SELEC": syntax error
+    sqlite.close(db)
+```
+
+`exec` and `exec_params` return `false` on failure; `sqlite.error(db)` gives the last error message. `query` and `query_params` raise a catchable error and return a list of maps, one per row.
 
 ## The `mem`, `io`, and `cpu` modules (systems & freestanding)
 
