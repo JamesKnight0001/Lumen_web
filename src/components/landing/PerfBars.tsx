@@ -24,7 +24,7 @@ export function PerfBars() {
           <g transform="translate(200 91) rotate(-13)" fill="none" stroke="currentColor">
             <ellipse rx="196" ry="55"/>
             <ellipse rx="186" ry="72" strokeDasharray="1 10" strokeWidth="4"/>
-            <circle cx="172" cy="-26" r="6" fill="#ff8536" stroke="none"/>
+            <circle className="stat-orbit" cx="172" cy="-26" r="6" fill="#ff8536" stroke="none"/>
           </g>
         </svg>
         <div key={work.label} className="rise">

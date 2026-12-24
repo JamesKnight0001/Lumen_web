@@ -1,27 +1,41 @@
 .sky {
-  --zenith: #0a1844;
+  --zenith: #071235;
+  --sky-mid: #1a377c;
   --dusk: #365eb5;
-  --skyline: #9dc7f4;
-  --sun: #a9f9ff;
-  --ridge: #354e94;
-  --valley: #1e346c;
-  --rock: #0d2046;
-  --road: #0b2142;
-  --ice: #19426c;
+  --skyline: #9ad1f7;
+  --aurora-a: #5efaf2;
+  --aurora-b: #6894ff;
+  --cloud: #b9defa;
+  --sun: #b4fbff;
+  --ridge: #314b90;
+  --valley: #1b3169;
+  --rock: #0c1f45;
+  --road: #0f2c56;
+  --road-deep: #06162f;
+  --ice: #1b4978;
   --edge: #69edea;
+  --rim-glow: #69edea;
+  --streak: #c9fbff;
   background: var(--horizon);
 }
 [data-theme="light"] .sky {
-  --zenith: #6cb7f4;
-  --dusk: #f2c6c1;
-  --skyline: #ffe0ce;
-  --sun: #fffbe4;
-  --ridge: #8d9eda;
-  --valley: #4c70ae;
-  --rock: #243f70;
-  --road: #aaceec;
-  --ice: #86b6e0;
-  --edge: #f2ffff;
+  --zenith: #58aef2;
+  --sky-mid: #96ccf8;
+  --dusk: #f4c8c7;
+  --skyline: #ffe5d2;
+  --aurora-a: #fff9e6;
+  --aurora-b: #ffd7dc;
+  --cloud: #fffaf5;
+  --sun: #fffce6;
+  --ridge: #879ad8;
+  --valley: #4a6ea9;
+  --rock: #233e6f;
+  --road: #b8d8f2;
+  --road-deep: #80b0dc;
+  --ice: #80b2de;
+  --edge: #f5ffff;
+  --rim-glow: #ffffff;
+  --streak: #1b65a6;
 }
 .alpine {
   position: absolute;
@@ -42,33 +56,111 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg,var(--horizon) 28%,var(--veil) 36%,transparent 54%),
-    linear-gradient(transparent 76%,var(--horizon));
+  background:
+    linear-gradient(
+      90deg,
+      var(--horizon) 0%,
+      var(--horizon) 27%,
+      color-mix(in srgb, var(--horizon) 88%, transparent) 34%,
+      color-mix(in srgb, var(--horizon) 52%, transparent) 42%,
+      color-mix(in srgb, var(--horizon) 18%, transparent) 50%,
+      color-mix(in srgb, var(--horizon) 0%, transparent) 60%
+    ),
+    linear-gradient(
+      color-mix(in srgb, var(--horizon) 0%, transparent) 72%,
+      color-mix(in srgb, var(--horizon) 45%, transparent) 88%,
+      var(--horizon) 100%
+    );
 }
-.ranges { animation: race 19.2s linear infinite; }
-.tracks { animation: race .8s linear infinite; }
+
+/* Living sky layers (compositor-only transform & opacity) */
+.aurora-ribbon-a {
+  transform-origin: 50% 50%;
+  animation: aurora-drift-a 14s ease-in-out infinite alternate;
+}
+.aurora-ribbon-b {
+  transform-origin: 50% 50%;
+  animation: aurora-drift-b 19s ease-in-out infinite alternate;
+}
+@keyframes aurora-drift-a {
+  from { transform: translate(-24px, 6px) scaleY(0.94); opacity: 0.72; }
+  to { transform: translate(26px, -8px) scaleY(1.08); opacity: 1; }
+}
+@keyframes aurora-drift-b {
+  from { transform: translate(22px, -4px) scaleY(1.06); opacity: 0.62; }
+  to { transform: translate(-22px, 8px) scaleY(0.92); opacity: 0.94; }
+}
+
+.orbit-sat {
+  animation: sat-bob 9s ease-in-out infinite alternate;
+}
+@keyframes sat-bob {
+  from { transform: translate(-10px, 4px); }
+  to { transform: translate(12px, -5px); }
+}
+
+.twinkle-a { animation: star-glint 3.2s ease-in-out infinite alternate; }
+.twinkle-b { animation: star-glint 4.7s 1.1s ease-in-out infinite alternate; }
+.twinkle-c { animation: star-glint 6.3s 2.2s ease-in-out infinite alternate; }
+@keyframes star-glint {
+  from { opacity: 0.34; }
+  to { opacity: 1; }
+}
+
+.meteor-a { opacity: 0; animation: shoot-a 9.5s 1.2s ease-out infinite; }
+.meteor-b { opacity: 0; animation: shoot-b 15s 6.4s ease-out infinite; }
+@keyframes shoot-a {
+  0% { opacity: 0; transform: translate(1020px, -16px); }
+  3% { opacity: 0.92; }
+  12%, 100% { opacity: 0; transform: translate(420px, 190px); }
+}
+@keyframes shoot-b {
+  0% { opacity: 0; transform: translate(860px, 12px); }
+  2.5% { opacity: 0.78; }
+  10%, 100% { opacity: 0; transform: translate(390px, 174px); }
+}
+
+/* Seamless horizontal parallax planes */
+.clouds { animation: race 44s linear infinite; }
+.valleys { animation: race 34s linear infinite; }
+.ranges { animation: race 16s linear infinite; }
+.tracks { animation: race 0.88s linear infinite; }
+.tracks-near { animation: race 0.62s linear infinite; }
 @keyframes race { to { transform: translateX(-1000px); } }
-.sky:is(.paused,.offscreen) * { animation-play-state: paused; }
+
+.sky:is(.paused, .offscreen) * { animation-play-state: paused; }
+
 @media (min-width: 1800px) {
   .sky::after {
-    background: linear-gradient(90deg,var(--horizon) calc(50% - 320px),var(--veil) calc(50% - 155px),transparent calc(50% + 90px)),
-      linear-gradient(transparent 76%,var(--horizon));
+    background: linear-gradient(90deg, var(--horizon) calc(50% - 320px), var(--veil) calc(50% - 155px), transparent calc(50% + 90px)),
+      linear-gradient(transparent 76%, var(--horizon));
   }
 }
 @media (min-width: 2000px) {
   .sky::after {
-    background: linear-gradient(90deg,var(--horizon) calc(50% - 320px),var(--veil) calc(50% - 155px),transparent calc(50% + 90px), transparent calc(50% + 760px),var(--horizon) calc(50% + 1050px)),
-      linear-gradient(transparent 76%,var(--horizon));
+    background: linear-gradient(90deg, var(--horizon) calc(50% - 320px), var(--veil) calc(50% - 155px), transparent calc(50% + 90px), transparent calc(50% + 760px), var(--horizon) calc(50% + 1050px)),
+      linear-gradient(transparent 76%, var(--horizon));
   }
 }
 @media (max-width: 1050px) {
-  .sky::after { background: linear-gradient(90deg,var(--horizon) 33%,var(--veil) 41%,transparent 58%),linear-gradient(transparent 72%,var(--horizon) 92%); }
+  .sky::after {
+    background:
+      linear-gradient(
+        90deg,
+        var(--horizon) 30%,
+        color-mix(in srgb, var(--horizon) 72%, transparent) 40%,
+        color-mix(in srgb, var(--horizon) 22%, transparent) 50%,
+        color-mix(in srgb, var(--horizon) 0%, transparent) 62%
+      ),
+      linear-gradient(color-mix(in srgb, var(--horizon) 0%, transparent) 72%, var(--horizon) 94%);
+  }
 }
 @media (max-width: 850px) {
   .alpine { width: 100%; }
-
-  .sky::after { background: linear-gradient(var(--horizon),transparent 18% 86%,var(--horizon)); }
+  .sky::after { background: linear-gradient(var(--horizon), transparent 18% 86%, var(--horizon)); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .alpine * { animation: none; }
+  .alpine * { animation: none !important; }
+  .aurora-ribbon-a, .aurora-ribbon-b { opacity: 0.7; }
+  .meteor-a, .meteor-b { opacity: 0; }
 }

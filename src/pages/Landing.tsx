@@ -60,6 +60,11 @@ export function Landing() {
             <ArrowRight size={15}/>
             <code>lumen build hello.lm</code>
           </Link>
+          <ul className="proof-strip" aria-label="Key highlights">
+            <li>86&times; faster than Python</li>
+            <li>~1&times; C speed</li>
+            <li>Zero boilerplate</li>
+          </ul>
         </div>
       </section>
       <div className="chapters">

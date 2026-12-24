@@ -7,19 +7,24 @@ export function LaunchScene({ compact = false }: { compact?: boolean }) {
     <svg className="launch-art" aria-hidden="true" viewBox="0 0 480 300" preserveAspectRatio="xMidYMid slice">
       <defs>
         <linearGradient id={id} x2=".2" y2="1">
-          <stop stopColor="#102449"/><stop offset=".7" stopColor="#395db0"/><stop offset="1" stopColor="#91cef9"/>
+          <stop stopColor="#08153b"/><stop offset=".38" stopColor="#1c3a80"/><stop offset=".74" stopColor="#3c62b8"/><stop offset="1" stopColor="#94d0f8"/>
+        </linearGradient>
+        <linearGradient id={id+"a"} x1="0" y1="0" x2="1" y2=".1">
+          <stop offset="0" stopColor="#5efaf2" stopOpacity="0"/><stop offset=".38" stopColor="#5efaf2" stopOpacity=".32"/><stop offset=".76" stopColor="#729cff" stopOpacity=".22"/><stop offset="1" stopColor="#5efaf2" stopOpacity="0"/>
         </linearGradient>
         <linearGradient id={id+"p"} x2="0" y2="1">
-          <stop stopColor="#acffff"/><stop offset="1" stopColor="#7ab7fa" stopOpacity=".1"/>
+          <stop stopColor="#b2ffff"/><stop offset="1" stopColor="#7ab7fa" stopOpacity=".1"/>
         </linearGradient>
       </defs>
       <rect width="480" height="300" fill={`url(#${id})`}/>
+      <path fill={`url(#${id}a)`} d="M-20 112Q130 56 260 94T520 58V116Q340 142 180 120T-20 156Z"/>
       <g transform={compact ? "translate(336 123)" : "translate(121 96) scale(.79)"}>
+        <circle r="108" fill="#7cf9ff" opacity=".09"/>
         <circle r="72" fill={`url(#${id}p)`}/>
         <ellipse rx="129" ry="12" transform="rotate(-18)" fill="none" stroke="#b7fcff"/>
         <circle cx="97" cy="-40" r="4" fill="#dcfffd"/>
       </g>
-      <path fill="#c5fafa" d="M56 38l2 6 6 2-6 2-2 6-2-6-6-2 6-2ZM430 103l2 9 8 2-8 2-2 9-2-9-8-2 8-2ZM253 49l2 5 5 2-5 2-2 5-2-5-5-2 5-2Z"/>
+      <path fill="#d4ffff" d="M56 38l2 6 6 2-6 2-2 6-2-6-6-2 6-2ZM430 103l2 9 8 2-8 2-2 9-2-9-8-2 8-2ZM253 49l2 5 5 2-5 2-2 5-2-5-5-2 5-2ZM186 28a2 2 0 1 1 0 .1ZM368 42a1.6 1.6 0 1 1 0 .1ZM402 152a1.5 1.5 0 1 1 0 .1Z"/>
       <path fill="#345095" d="M0 182L65 156L159 209L245 162L284 172L377 127L480 181V300H0Z"/>
       <path fill="#213e7d" d="M0 211L63 185L176 226L232 215L306 240L480 151V300H0Z"/>
       {!compact && <g className="ship" transform="translate(317 96) rotate(-39)">

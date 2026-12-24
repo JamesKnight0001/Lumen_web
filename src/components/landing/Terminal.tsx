@@ -10,10 +10,13 @@ fn main():
 
 const modes = [
   { label: "Bytecode VM", icon: Play, command: "lumen run hello.lm",
+    badge: "Instant start · no build step",
     note: "Run a file while you write it. Lumen converts the script to bytecode and runs it in the built-in virtual machine." },
   { label: "Interpreter", icon: Prompt, command: "lumen run --interp hello.lm",
+    badge: "Reference tree-walk · identical semantics",
     note: "Step through the syntax tree directly with Lumen’s reference interpreter. The same source produces the same greeting." },
   { label: "Native build", icon: Cpu, command: "lumen build hello.lm -o hello",
+    badge: "Standalone binary · near-C speed",
     note: "Compile to a standalone executable with LLVM. Ship the binary so the next machine can run it without installing Lumen." },
 ];
 
@@ -62,7 +65,7 @@ export function Terminal() {
             dangerouslySetInnerHTML={{ __html: highlightLumen(line) || " " }} />
         )}</code></pre>
         <div className="result" role="status">
-          <div className="output-label"><Prompt size={15}/> Terminal</div>
+          <div className="output-label"><Prompt size={15}/> Terminal <span className="mode-badge">{mode.badge}</span></div>
           <div key={mode.label} className="rise">
             <div><span>{mode.label === "Native build" ? "Linux" : "$"}</span> {mode.command}</div>
             {mode.label === "Native build" ? (
