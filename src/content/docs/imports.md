@@ -28,15 +28,43 @@ Run `lumen run main.lm` in that directory.
 | `import pkg.util` | `pkg/util.lm` | `util.format_name("Ada")` if the file defines `format_name` |
 | `from greet import shout` | `greet.lm` | `shout("ready")` |
 
-For built-in modules use the module's own name, such as `import math`
-and `math.sqrt(9)`. An unqualified import of a built-in module name takes
-precedence over a file of that name. See [the standard library](/docs/stdlib).
+One line can name several modules, `import math, json as j`, and several names,
+`from greet import shout, greeting`. Names in parentheses may stand on several
+lines.
+
+Built-in modules take the same forms:
+
+```lumen
+import math as m
+from json import parse, stringify as write
+
+print(m.sqrt(9.0))           # 3.0
+print(parse("[1, 2]").len())  # 2
+print(write({"a": 1}))       # {"a":1}
+```
+
+A file or package of the program that has the name of a
+[standard module](/docs/stdlib) hides that module: with a `math.lm` next to
+`main.lm`, `import math` in `main.lm` loads the file. Inside `math.lm` itself,
+`import math` is the standard module.
 
 A leading dot makes the path relative to the importing file. One dot
 starts in that file's directory, and each additional dot goes up one
 level. For example, `import .util` loads a sibling and `import ..common`
 loads `common.lm` in the parent directory. A relative path must stay
-inside the permitted project or package root.
+inside the permitted project or package root. For a program that is the folder
+of the file that you run, so `..` from a file in that folder is refused. To use
+modules of a folder next to it, name that folder as a path dependency in
+`lumen.toml` and import `name.file`:
+
+```text
+# report/lumen.toml
+[dependencies]
+json_tool = { path = "../json_tool" }
+
+# report/main.lm
+import json_tool.pyjson         # loads ../json_tool/pyjson.lm
+```
 
 `from . import helper` loads `helper.lm` as a sibling module. With
 `from pkg import sub`, Lumen first looks for `pkg.lm`. If it exists,
@@ -46,9 +74,24 @@ its declarations enter the shared namespace. Otherwise Lumen loads
 ## Imported declarations and startup
 
 Imports contribute named functions, structs and their methods, top-level
-constants, and `extern` declarations. Imported top-level statements,
-including `let` bindings and calls, are skipped. Each imported file is
-loaded once by resolved path, even when multiple modules import it.
+constants, and `extern` declarations. Imported top-level statements, such as
+calls and `print`, are skipped. Each imported file is loaded once by resolved
+path, even when multiple modules import it.
+
+A function of an imported file can read the file's own top-level variables. The
+value of such a variable must come from one `let`, because no other statement of
+the file runs:
+
+```lumen
+# days.lm
+let names = ["Mon", "Tue", "Wed"]
+
+fn day(i):
+    return names[i]
+```
+
+These variables are private to the file. To share a value, use `pub const`,
+`pub static` or a function.
 
 Keep `main` in the entry file. An imported `fn main()` also enters the
 combined program and can become its automatic entry point when the entry
@@ -66,7 +109,8 @@ lumen build main.lm -o app.exe
 
 The examples include a [two-file program](https://github.com/JamesKnight0001/Lumen/blob/main/examples/12_modules.lm), a
 [project with subdirectories](https://github.com/JamesKnight0001/Lumen/blob/main/examples/project/main.lm), and a
-[relative-import example](https://github.com/JamesKnight0001/Lumen/blob/main/examples/relimports/main.lm).
+[relative-import example](https://github.com/JamesKnight0001/Lumen/blob/main/examples/relimports/main.lm) and a
+[notes service](https://github.com/JamesKnight0001/Lumen/blob/main/examples/notes/README.md) made of four packages.
 
 ## Scoped module namespaces and visibility (`pub`)
 
@@ -81,6 +125,10 @@ pub fn double(x) = scale(x)   # exported to importers
 When a module marks any declaration with `pub` (or `export`), only `pub`/`export` items are visible to importers; accessing a private symbol from outside raises a compile-time import error. Legacy modules without any `pub` declarations keep all top-level items visible for backward compatibility.
 
 ## Packages, manifests (`lumen.toml`), and tests
+
+The names of the parameters of a `pub fn`, and of the fields of a `pub struct`,
+are part of what a package promises: callers can write `scale(x, factor=2)`.
+Renaming one breaks such callers, so treat it like renaming the function.
 
 Lumen supports both modern multi-file `lumen.toml` + `lumen.lock` packages and single-file `lumen.pkg` dependencies. Create a reusable library package with:
 

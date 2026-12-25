@@ -15,9 +15,9 @@ Start with a program you can run in both hosted modes. From the Lumen repository
 ## Language reference
 
 - **Writing statements** — [Layout, comments, and entry points](/docs/basics) · [Values and operators](/docs/values) · [Variables, constants, and destructuring](/docs/variables)
-- **Controlling execution** — [Branches, loops, and pattern matching](/docs/control-flow) · [Functions, closures, and defaults](/docs/functions) · [Errors and recovery](/docs/errors)
+- **Controlling execution** — [Branches, loops, and pattern matching](/docs/control-flow) · [Functions, closures, and defaults](/docs/functions) · [Errors and recovery](/docs/errors) · [Generators](https://github.com/JamesKnight0001/Lumen/blob/main/docs/syntax/generators.md) · [Async and await](https://github.com/JamesKnight0001/Lumen/blob/main/docs/syntax/async.md)
 - **Working with data** — [Strings and formatting](/docs/strings) · [Lists and comprehensions](/docs/lists) · [Ordered maps](/docs/maps) · [Structs, methods, and enums](/docs/structs)
-- **Organizing a program** — [Imports and packages](/docs/imports) · [Standard library and builtin methods](/docs/stdlib)
+- **Organizing a program** — [Imports and packages](/docs/imports) · [Standard library and builtin methods](/docs/stdlib) · [Every library function](https://github.com/JamesKnight0001/Lumen/blob/main/docs/syntax/library.md)
 - **Describing native data & compute** — [Pointers, memory, atomics, SIMD, threads, and `@gpu`](/docs/systems-and-memory)
 
 ## Execution and interop
@@ -26,6 +26,8 @@ Start with a program you can run in both hosted modes. From the Lumen repository
 - **Choosing a target** — [Interpreter and native backends](/docs/two-backends) · [Toolchain selection and reproducible builds](/docs/toolchain) · [Linux support](https://github.com/JamesKnight0001/Lumen/blob/main/README-linux.md) · [Current limitations](/docs/limitations)
 - **Understanding runtime behavior** — [Memory management](/docs/memory) · [Performance measurements](/docs/performance)
 - **Crossing the native boundary** — [Calling C](/docs/ffi) · [Exporting a Windows library](/docs/dlls) · [Freestanding kernels and drivers](/docs/drivers-and-kernels)
+
+All programs in the repository, with what they show and where they run, are in [Examples](https://github.com/JamesKnight0001/Lumen/blob/main/examples/README.md).
 
 ## Writing examples in these pages
 
@@ -43,6 +45,7 @@ Some blocks cannot run on their own. Mark them after the opening
 | Fence | Meaning |
 | --- | --- |
 | `lumen,no-run: <reason>` | Shown but not run, such as a server that never exits. The reason is required. |
+| `lumen,native` | Runs only as a native program, for code that starts threads. |
 | `lumen,after-previous` | Runs after the page's previous Lumen block, for a section that uses earlier declarations. |
 | `lumen,file: <name>.lm` | Saved as that file next to the page's later blocks, for multi-file examples. |
 | `lumen,error` | Must fail. Its last `# error: <text>` comment must appear in the error. |

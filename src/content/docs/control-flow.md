@@ -10,9 +10,24 @@ else:
     print("C")
 ```
 
-`elif` and `else` are optional. Conditions accept a boolean or `nil`, which
+`elif` and `else` are optional, and `else if` is the same as `elif`. A block that
+does nothing is `pass`. Conditions accept a boolean or `nil`, which
 selects the false branch. To test a number or a collection, write the
 comparison explicitly, such as `count != 0` or `len(names) > 0`.
+
+A block can also stand on the line of its `:`. This holds for every block:
+`if`, `elif`, `else`, `for`, `while`, `match` cases, `try`, `catch`, `finally`,
+`defer` and functions.
+
+```lumen
+let left = 3
+while left > 0: left -= 1
+if left == 0: print("done")      # prints done
+else: print("not done")
+```
+
+Such a line holds simple statements, separated by `;`. An `if` or a loop needs
+a line of its own, and so does an `else` that follows.
 
 ## `while`
 
@@ -50,9 +65,19 @@ for key in {"a": 1, "b": 2}:
 A direct range in a `for` header uses a counter. When stored as a value,
 a range produces a list of up to 16,777,216 elements.
 
-A `for` loop takes a snapshot of a list's elements or a map's keys when it
-starts. Adding or removing entries during the loop affects the collection
-immediately. The loop still visits the original sequence.
+A `for` loop over a list goes by index, as in Python: it also visits elements
+that its body adds, and removing one moves the next into its place. A map must
+keep its size during a loop over it. Adding or removing a key raises an error
+at the next step, while changing the value of a key is fine. Loop over a copy
+to add or remove meanwhile: `xs.copy()`, or `m.keys()` for a map.
+
+```lumen
+let ages = {"ada": 36, "tim": 7, "zoe": 9}
+for name in ages.keys():
+    if ages[name] < 18:
+        ages.remove(name)
+print(ages)                   # {"ada": 36}
+```
 
 ## `match` / `case`
 
@@ -75,14 +100,49 @@ match status:
 Patterns:
 
 - **literal** (`case 200:`) matches when the value equals it.
-- **or-pattern** (`case 1, 2, 3:`) matches any of the listed values.
-- **binding** (`case code:`) always matches and binds the value to that name.
+- **or-pattern** (`case 1 | 2 | 3:` or `case 1, 2, 3:`) matches any of the
+  listed values. `|` does not compute a bitwise or here.
+- **constant** (`case MAX_SIZE:`) matches when the value equals the constant. A
+  name is a constant here if it is a `const` of the file or is written in
+  capitals.
+- **binding** (`case code:`) with any other name always matches and binds the
+  value to that name.
+- **enum variant** (`case Shape.Box(w, h):`) matches that variant and binds its
+  payload. A value in place of a name, as in `case Shape.Box(0, _):`, must equal
+  that part of the payload; `1 | 2` allows several. [Enums](/docs/structs)
+- **list** (`case ["go", place]:`) matches a list of that length. Values and
+  constants must be equal, other names get the item, and one `*name` gets a
+  list of what is left. A pattern can stand inside another one.
 - **wildcard** (`case _:`) always matches and binds nothing.
 - **guard** (`case _ if x > 0:`) adds a bool condition that must also hold.
 
 An unguarded binding or wildcard matches every value and must come last.
 A guarded binding such as `case code if code >= 500:` makes `code` available
 inside the guard. A false guard continues with the next case.
+
+```lumen
+fn run(command):
+    match command.split():
+        case ["go", place]: return f"to {place}"
+        case ["say", first, *more]: return f"{first} and {len(more)} more"
+        case []: return "nothing"
+        case _: return "what?"
+
+print(run("go home"), run("say a b c"), run(""))   # to home a and 2 more nothing
+```
+
+```lumen
+const PLUS = 43
+const MINUS = 45
+
+fn sign(c):
+    match c:
+        case PLUS: return 1
+        case MINUS: return -1
+        case other: return f"no sign: {other}"
+
+print(sign(45), sign(9))      # -1 no sign: 9
+```
 
 ```lumen
 let x = 6
@@ -129,4 +189,5 @@ print(grade)          # B
 
 For building lists conditionally, use
 [list comprehensions](/docs/lists#list-comprehensions). For bailing out on errors,
-see [errors](/docs/errors).
+see [errors](/docs/errors). A function can hand items to a loop one at a time: see
+[generators](https://github.com/JamesKnight0001/Lumen/blob/main/docs/syntax/generators.md).

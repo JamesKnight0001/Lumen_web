@@ -35,9 +35,10 @@ Full bitwise and shift operators are built in, along with compound assignments:
 | `a >> b` | Arithmetic right shift, extending the sign bit | `a >>= b` |
 | `a % b` | Modulo | `a %= b` |
 
-For hosted integers, negative shift counts raise an error. A left shift
-by 48 or more gives zero. A right shift by 48 or more gives zero for
-nonnegative inputs and `-1` for negative inputs.
+In ordinary code a negative shift count raises an error. In
+[low-level code](/docs/values#numbers-in-low-level-code) it does not. A count of
+64 or more moves every bit out: a left shift gives 0, and a right shift gives 0,
+or `-1` for a negative number.
 
 ---
 
@@ -70,7 +71,7 @@ specifier and `struct`/`union` on the same physical line.
 
 Static C globals use `static [mut] NAME: T = init`, and UTF-8 byte / UTF-16
 wide string literals use `b"..."` and `u"..."` (null-terminated). Use `&x`
-to take the address of a variable or function (`&fn`), and `expr as T` for
+to take the address of a variable or function (`&name`), and `expr as T` for
 explicit scalar or pointer casts.
 
 ```lumen
@@ -252,11 +253,44 @@ Integer reads return exact Lumen integers. A `u64` value above
 
 ## 7. `@nogc`, Inline Assembly, Atomics, Multithreading, SIMD, and `@gpu`
 
-Functions decorated with `@nogc` (and `repr(C)` `impl` methods) are statically
-verified not to allocate GC objects or raise exceptions, and compile in the LLVM
-backend to unboxed 64-bit native code (no `wrap48` or NaN-boxing overhead).
-Inside `@nogc` or freestanding functions, `asm("...", ...)` emits LLVM inline
-assembly.
+A function decorated with `@nogc` uses no managed memory: no text, lists, maps,
+closures, `try` or `raise`, and it calls only other `@nogc` functions and C. The
+compiler refuses anything else, on every engine. LLVM compiles it to plain
+machine code, and the interpreters run it with
+[the same numbers](/docs/values#numbers-in-low-level-code). Its parameters and its
+result need types. Inside `@nogc` or freestanding functions, `asm("...", ...)`
+emits LLVM inline assembly.
+
+A function for C to call, `extern "C" fn add(a: i32, b: i32) -> i32:`, has the
+same rules and the same numbers. It also works with the assembly back end.
+
+A method of a `repr(C)` struct can be `@nogc` too. It is called with a struct, or
+in low-level code with the address of one, and it changes that struct. A method
+without `@nogc` is an ordinary method, which low-level code cannot call:
+
+```lumen
+repr(C) struct Counter:
+    n: u8
+
+impl Counter:
+    @nogc
+    fn add(self, by: u8) -> u8:
+        self.n += by
+        return self.n
+
+    fn show(self):
+        print(f"count {self.n}")
+
+@nogc
+fn twice(c: *Counter):
+    c.add(100)
+    c.add(100)
+
+fn main():
+    let c = Counter(200)
+    print(c.add(100))    # 44
+    c.show()             # count 44
+```
 
 A `@nogc` function can take a function pointer, typed `fn(i64) -> i64`. Pass
 a `@nogc` function by name, and the call goes straight to its native code:
@@ -280,10 +314,39 @@ error that says to mark it `@nogc`. A function value held in a variable
 native build with an error that names the line; pass the function by name
 instead.
 
+A slice is a pointer with a length, of the type `[]T`. `slice(p, n)` makes one,
+`s.ptr` and `s.len` are its parts, and `s[i]` is an element; nothing checks `i`.
+Slices work in `@nogc` and freestanding functions of programs built with the
+LLVM backend. `lumen run` stops at `slice()` with an error that says so.
+
+```lumen,native
+import mem
+
+@nogc
+fn sum(xs: []i64) -> i64:
+    let total = 0
+    for i in 0..xs.len:
+        total += xs[i]
+    return total
+
+@nogc
+fn first_squares(n: i64) -> i64:
+    let p: *i64 = mem.alloc(n * 8)
+    let xs = slice(p, n)
+    for i in 0..n:
+        xs[i] = i * i
+    let total = sum(xs)
+    mem.free(p)
+    return total
+
+print(first_squares(5))   # 30
+```
+
 - **`atomic.*`**: Hardware atomic memory ops (`fence`, `load/store/add/sub/xchg/cas` on `u32`/`u64`/`i64`).
-- **`thread.*` & `sync.*`**: OS threads (`spawn`, `join`, `cpu_count`, `current_id`, `yield`, `sleep_ms`) with per-thread TLS GC state, plus `mutex_*`, `spinlock_*`, `barrier_*`, and bounded `channel_*`.
+- **`thread.*` & `sync.*`**: OS threads (`spawn`, `join`, `cpu_count`, `current_id`, `yield`, `sleep_ms`); a value can go from one thread to another ([Objects between threads](/docs/memory)), plus `mutex_*`, `spinlock_*`, `barrier_*`, and bounded `channel_*`.
 - **`parallel.for_range(lo, hi, &worker, ctx)` & `parallel for i in lo..hi:`**: Persistent work-stealing/fork-join thread pool over raw integer ranges (including first-class `parallel for` loop syntax).
-- **`@nogc` Slices (`[]T`) & Portable SIMD Vector Types (`f32x4`, `f32x8`, `f64x4`, `i32x4`, `i32x8`, `i64x4`)**: Pass fat-pointer slices via `slice(ptr, len)` (`.ptr`, `.len`, `len(s)`, `s[i]`) and compute directly on LLVM hardware vectors with `+`, `-`, `*`, `/`, plus `simd.splat_*`, `load_*`, `store_*`, `fma_*`, and `hsum_*`. Use `@inline`, `@cold`, and `@align(N)` to guide optimization.
+- **Structs in `@nogc` functions are values**, as in C: `let b = a`, `b = a`, an argument, a field and `return` copy a `repr(C)` struct or a `[T; N]` array, so a change of `b` leaves `a` as it was. Use `&a` to share it. In other functions two names can mean the same struct. The view `a[0:3]` of an array changes the array itself; `lumen run` refuses it and names `lumen build`.
+- **Portable SIMD Vector Types (`f32x4`, `f32x8`, `f64x4`, `i32x4`, `i32x8`, `i64x4`)**: Compute directly on LLVM hardware vectors with `+`, `-`, `*`, `/`, plus `simd.splat_*`, `load_*`, `store_*`, `fma_*`, and `hsum_*`. Use `@inline`, `@cold`, and `@align(N)` to guide optimization.
 - **`simd.*`, `tensor.*`, & `--native` / `--fast-math` / `--lto` / `--pgo`**: Cache-blocked multi-core AVX2+FMA `gemm_f32` plus `dot_f32`/`dot_f64`/`sum_f32`/`axpy_f32`/`add_f32`/`mul_f32`/`relu_f32`, aligned `32`-byte `f32` `tensor.*` engine (`zeros`, `ones`, `full`, `from_list`, `to_list`, `free`, `rows`, `cols`, `numel`, `data_ptr`, `get`, `set`, `add`, `sub`, `mul`, `scale`, `matmul`, `transpose`, `relu`, `sigmoid`, `softmax`, `sum`, `mean`, `dot`, `argmax`), ThinLTO bitcode linking (`--lto`), PGO (`--pgo-gen` / `--pgo-use`), and host auto-vectorization via `--native` (`-march=native`) and `@fastmath` / `--fast-math`.
 - **`@gpu fn` & `gpu.*`**: Functions marked `@gpu` (supporting native `f16`/`bf16`/`f32`/`f64` scalars and pointers, `restrict *T`, `gpu.thread_x`/`block_x`/`block_dim_x`, static/dynamic shared memory `gpu.shared_f32`/`shared_i32`/`shared_f64`/`shared_f16`/`shared_bf16` and `gpu.dynamic_shared_f32`/`f16`/`bf16`/`i32`/`u8`, inline PTX `asm(...)`, warp/shuffle/atomic intrinsics `gpu.lane_id`/`warp_size`/`sync_warp`/`shfl_down_f32`/`shfl_xor_f32`/`atomic_add_f32`/`atomic_add_i32`, and GPU `math.exp`/`log`/`sin`/`cos`/`tanh`/`pow`/`rsqrt`/`sqrt`/`floor`/`ceil`/`fma`/`abs`/`min`/`max`) compile to NVIDIA PTX (`--gpu-arch sm_75`), embed directly into the host executable, and launch via `nvcuda.dll` (`gpu.init`, `gpu.alloc`, `gpu.alloc_pinned`, `gpu.copy_h2d`/`d2h`/`copy_h2d_async`/`copy_d2h_async`, `gpu.arg_*`, `gpu.set_shared_mem`, `gpu.load_ptx`/`unload_module`/`set_module`, `gpu.launch`, `gpu.sync`, and CUDA streams `gpu.stream_create`/`stream_destroy`/`stream_sync`/`set_stream`). See [FlashAttention + RoPE](https://github.com/JamesKnight0001/Lumen/blob/main/examples/flash_attention_rope.lm).
 

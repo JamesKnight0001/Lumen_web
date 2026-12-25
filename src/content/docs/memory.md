@@ -4,7 +4,7 @@ Lumen manages strings, lists, maps, ordinary structs, closures and `cffi.cbuf` b
 
 The native runtime represents a dynamic value with one 64-bit word. Floats, integers that fit in 48 bits, booleans and `nil` fit in that word; larger integers use a small heap cell. Heap values use a tagged pointer. Copying a list or map binding copies its reference, so mutations remain visible through aliases. The interpreter represents values with a Rust enum and uses reference-counted storage for shared objects.
 
-A hosted integer is signed 64-bit and overflows by wrapping at the 64-bit bounds. Floating-point numbers have a wider exponent range and limited precision. [Numeric values](/docs/values)
+A hosted integer is signed 64-bit. A result that does not fit raises an error. Floating-point numbers have a wider exponent range and limited precision. [Numeric values](/docs/values)
 
 ## Reclaiming managed storage
 
@@ -14,7 +14,38 @@ At loop back-edges and calls, the collector periodically examines the objects cr
 
 `gc.collect()` runs a full pass. `gc.live()` counts the registered objects that are still alive, and `gc.pause()` and `gc.resume()` stop and restart automatic passes. `LUMEN_CYCLE_STRESS=1` collects at every safe point after a registration, which is useful for testing.
 
-**Native executables and hosted libraries.** The C runtime uses a non-moving, generational mark-and-sweep collector backed by thread-local GC, arena, exception, and PRNG state (`LUMEN_TLS`) with mutex-protected global symbol/handle/callback tables (`256`-slot CFFI callback pool with `cffi.callback_free`). At collection points each OS thread scans its own stack, arenas, and global roots under stop-the-world coordination, traces live collections, and sweeps unreachable objects. Minor collections sweep the young generation; major collections sweep older survivors. Use `gc.pause()`, `gc.resume()`, `gc.collect()`, and `gc.live()` to control collections around real-time frames, or annotate latency-critical routines with `@nogc` so they never touch managed storage.
+**Native executables and hosted libraries.** The C runtime uses a non-moving mark-and-sweep collector. Each OS thread has a heap of its own and collects it without stopping the others: it scans its own stack, registers and arenas, and frees the objects that nothing reaches. Use `gc.pause()`, `gc.resume()`, `gc.collect()`, and `gc.live()` to control collections around real-time frames, or annotate latency-critical routines with `@nogc` so they never touch managed storage.
+
+**Objects between threads.** An object becomes shared, with everything it refers to, when another thread can reach it: when it goes into a channel, a `deque`, a `heap` or a `static`, when it is the function, argument or result of a thread, and when it is stored in an object that is shared already. No code is needed for this. After enough new shared objects, or on `gc.collect()`, one thread asks the others to stand still for a moment and collects the objects of all of them. A thread that waits for a lock, a channel, a socket or a timer in the runtime stands still already. When a thread does not stop within 10 ms, the collection frees nothing and is tried again 100 ms later at the earliest.
+
+- A thread that stays for long inside a C function called through `extern "C"`, or in a `@nogc` loop, cannot stand still. The program runs on, but shared objects are not freed until the thread returns. Call `gc.collect()` afterwards if the memory has to go back at once.
+- A thread of a C host can call the exports of a Lumen DLL without any preparation and can end at any time. [Hosted DLLs](/docs/dlls)
+
+**Changes by several threads.** Threads may change one list, map or set without a mutex. Each operation, such as `push`, `pop`, `insert`, `remove`, `sort` or `m[key] = value`, is one step for the other threads: no item is lost, and no thread sees half of a change. Only shared objects pay for this. A thread that reads does not wait for others that read.
+
+Several operations together are not one step. Between `m[key]` and `m[key] = ...` another thread can store its own value, so a counter or a "look first, then store" needs a mutex:
+
+```lumen,native
+import sync
+import thread
+
+fn count(k):
+    for i in 0..1000:
+        k["done"].push(i)                # one operation: no mutex
+        sync.mutex_lock(k["lock"])       # read, add and store: a mutex
+        k["totals"]["sum"] += i
+        sync.mutex_unlock(k["lock"])
+
+let k = {"done": [], "totals": {"sum": 0}, "lock": sync.mutex_new()}
+let threads = [thread.spawn(count, k) for _ in 0..4]
+for t in threads:
+    thread.join(t)
+print(k["done"].len(), k["totals"]["sum"])  # 4000 1998000
+```
+
+- `for x in items`, `str`, `json.stringify` and other functions that go through a whole shared list or map use a copy from the moment when they start. For a large list that is read very often, pass each thread its own part.
+- `sort_by`, and `sort` with your `__lt__`, run your code. If another thread changes the list meanwhile, they start again, and they raise an error when that never ends.
+- Your `__eq__` for a key of a shared map runs without any lock of the map, so it can use a mutex or other maps. If another thread changes the map meanwhile, the search starts again, and `__eq__` runs again.
 
 The native compiler can place a local list, map or struct in a per-call arena when escape analysis can show that it stays inside that call. Returning it, capturing it in a closure or passing it to an unfamiliar method can require ordinary managed allocation. On return the runtime releases the call’s arena allocations together. [How it runs fast](/docs/performance)
 
@@ -55,11 +86,11 @@ Remove-Item Env:LUMEN_GC_STATS
 | Variable | Effect |
 |---|---|
 | `LUMEN_GC=1` | Prints a live-object and allocation report on standalone executable exit. |
-| `LUMEN_GC_STATS=1` | Adds collection counts, total and maximum pause time, and a pause histogram. |
-| `LUMEN_GC_STRESS=1` | Requests a full collection at cooperative GC checkpoints for runtime testing. |
+| `LUMEN_GC_STATS=1` | Adds the number of collections with their total and longest time, and a histogram of the times. |
+| `LUMEN_GC_STRESS=1` | Collects at the first checkpoint after every allocation, to find values that the collector does not see. A larger number collects after that many allocations. |
 | `LUMEN_NO_ARENA=1` | Disables native arena placement at runtime so eligible allocations go through the heap. |
 
-The native marker uses a worklist to traverse deep graphs. Container display limits nesting to 64 levels. The native JSON writer also has a depth limit of 512. Use acyclic data for JSON serialization.
+The native marker uses a worklist to traverse deep graphs. Container display limits nesting to 64 levels. JSON is written and read up to 512 lists and maps inside each other. A deeper value raises an error that `try` can catch, and so does a value that contains itself.
 
 ## Explicit release
 

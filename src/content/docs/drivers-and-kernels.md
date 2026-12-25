@@ -45,7 +45,7 @@ lumen build kernel.lm --kind freestanding --target i686-unknown-none -o kernel.e
 qemu-system-i386 -kernel kernel.elf -display none -monitor none -serial stdio -device isa-debug-exit,iobase=0xf4,iosize=0x04
 ```
 
-The CLI links the generated LLVM module with a Multiboot header and `_start` stub. The stub sets a 64 KiB stack, calls `entry` and writes its result to the QEMU debug-exit port. With that device enabled, the process exits with `(value << 1) | 1`. For this example the serial output is `OK` and PowerShell’s `$LASTEXITCODE` is `43`.
+The CLI links the generated LLVM module with a Multiboot header and `_start` stub. The stub sets a 64 KiB stack, turns on SSE if the CPU has it, calls `entry` and writes its result to the QEMU debug-exit port. With that device enabled, the process exits with `(value << 1) | 1`. For this example the serial output is `OK` and PowerShell’s `$LASTEXITCODE` is `43`.
 
 ## A Windows image with DriverEntry
 
@@ -70,10 +70,56 @@ For Windows kernel drivers using WDK APIs (`DbgPrint`, `ExAllocatePool2`, `ExFre
 
 Use full-width 64-bit (and fixed-width `i8..i64`, `u8..u64`, `f32`, `f64`) integer, pointer, and function-pointer (`&fn`) types, stack `repr(C)` / `repr(C, packed)` / `repr(C, align(N))` structs and `union`s with `impl` methods, module `static [mut]` globals, `b"..."` / `u"..."` null-terminated byte and UTF-16 strings, `zeroed()`, `if`/`while`/`for ... in a..b`, `@naked` / `@interrupt` / `@inline` / `@section("...")` function attributes, `asm(...)`, and `extern` FFI blocks.
 
+A `repr(C)` struct is a value. `Point(1, 2)` needs every field, and `Point(y: 2)` leaves the others zero. `let b = a`, `*p = a` and `tasks[i] = Task(...)` copy the whole struct. A field can be read or set through a call that returns a pointer, as in `task(1).state = 2`.
+
 - `io.in8`, `io.in16`, `io.in32`, `io.out8`, `io.out16`, `io.out32` read and write x86 I/O ports.
 - `cpu.hlt`, `cpu.cli`, `cpu.sti`, `cpu.pause`, `cpu.rdtsc`, `cpu.rdmsr`, `cpu.wrmsr`, `cpu.read_cr0..4`, `cpu.write_cr0/3/4`, `cpu.invlpg`, `cpu.lgdt`, `cpu.lidt`, `cpu.cpuid` lower to bare-metal control instructions.
 - `atomic.*` lowers to LLVM hardware atomic instructions (`atomicrmw` / `cmpxchg` / `fence`).
 - Typed memory reads and writes, volatile fields, `as` casts, and byte pointer math work on caller-supplied storage; managed heap objects, lists, maps, closures, and `try`/`catch` remain rejected in freestanding mode.
+
+## A complete example
+
+[`examples/kernel`](https://github.com/JamesKnight0001/Lumen/blob/main/examples/kernel/README.md) is an x86-64 kernel in thirteen files: physical memory, page tables, a heap, preemptive tasks with guarded stacks, fault reports, a FAT16 disk, programs in user mode and a serial shell.
+
+For an image without the start code, such as a program that your kernel loads, use `--no-start-stub` with `--entry <name>` (an `export fn`) and `--linker-script <file>`. Code outside the first 2 GiB of addresses also needs `--mcmodel large`, or `--mcmodel kernel` for the top 2 GiB. `examples/kernel/programs` has examples.
+
+## Text and memory without a heap
+
+`import core` gives a kernel or driver text formatting and byte operations. It is for `--kind freestanding` only. Nothing in it allocates or needs a runtime: you pass the buffer.
+
+```lumen,no-run: freestanding kernel code; build it with --kind freestanding
+import core
+
+static mut LINE: [u8; 80] = zeroed()
+
+fn report(ticks: u64, address: u64) -> i64:
+    let t: core.Text = core.text(&LINE[0], 80)
+    t.str(b"tick ")
+    t.uint(ticks)
+    t.pad(16)
+    t.str(b"at 0x")
+    t.hex(address, 16)
+    return t.written()
+
+export fn kmain() -> i64:
+    return report(1205u64, 0xB8000u64)
+```
+
+| Name | What it does |
+| --- | --- |
+| `core.text(data, cap)` | Starts a `core.Text` that writes into `cap` bytes at `data` |
+| `t.put(byte)`, `t.str(text)`, `t.bytes(data, n)` | Add one byte, text up to its zero byte, or `n` bytes |
+| `t.int(n)`, `t.uint(n)`, `t.hex(n, digits)` | Add a number in decimal, or its lowest hexadecimal digits |
+| `t.pad(width)` | Adds spaces up to a column |
+| `t.fits()`, `t.written()`, `t.len` | Whether all of it fitted, the bytes in the buffer, and the bytes asked for |
+| `core.length(text)`, `core.is_text(data, n, text)` | Length up to the zero byte, and comparison of `n` bytes with text |
+| `core.equal(a, b, n)`, `core.find(data, n, byte)` | Compare bytes, and find one (`-1` if it is absent) |
+| `core.copy(to, src, n)`, `core.fill(to, byte, n)` | Copy bytes, which may overlap, and set them |
+| `core.parse_int(data, n, &out)` | Reads a decimal number. Returns `false` and leaves `out` alone if it is not one or is out of range |
+
+Writing past the end of the buffer is not possible: the text is cut off, and `t.fits()` is then `false`. No zero byte is added after the text.
+
+The compiler adds `memset`, `memcpy` and `memmove` to an image that needs them, for example for a large `zeroed()` array, and 64-bit division for i686. They are weak definitions, so your own version replaces them. Dividing by zero raises the CPU's divide error, vector 0, on x86, and traps on other CPUs.
 
 ## Interrupt handlers
 
@@ -98,6 +144,25 @@ A `@naked` timer handler can save every general register on the interrupted task
 
 The x86_64 boot stubs enable SSE (CR4.OSFXSR and OSXMMEXCPT, CR0.MP, CR0.EM clear) before `kmain`, because compiled code uses SSE registers. A handler that interrupts code using SSE must save those registers too (`fxsave`/`fxrstor`) if it uses them itself.
 
+
+## Find the line of a fault
+
+A kernel that reports a fault knows only the address of the code. Build it with `-g`, and `addr2line` or `llvm-symbolizer` gives the function and the line. The example kernel has a `divide` command that divides by zero:
+
+```text
+lumen build examples/kernel/main.lm --kind freestanding --target x86_64-unknown-none -g -o kernel.elf
+
+> divide
+fault in divider: division by zero, code at 0x0010baba
+
+addr2line -f -e kernel.elf 0x0010baba
+divider.body
+examples/kernel/shell.lm:128
+```
+
+`divider.body` is the code of `divider`; `divider` itself is the entry that C code can call. The code stays optimized as without `-g`, and the loaded parts of the image do not grow.
+
+A driver or UEFI program that is built with `-g` gets a `.pdb` file next to it. It works in WinDbg as for a driver in C: `bp driver!DriverEntry`, or a file and line. The image holds only the name of the `.pdb` file, not its folder. A function that C can call, such as `DriverEntry`, has a small entry for C and its own code, which the debugger calls `DriverEntry.body`.
 
 ## Hosted FFI and driver devices
 

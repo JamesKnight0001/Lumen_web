@@ -29,10 +29,32 @@ The code in brackets names the kind of error. It is the same in `--message-forma
 | `E0004` | Type error | A wrong type, an unknown name or a change to an immutable value |
 | `E0005` | Other compile error | A construct that a check or a backend rejects |
 | `E0006` | Runtime error | A `raise` or a fault that no `catch` handled |
+| `W0001` | Warning | A name that is assigned, never read, and close to another name |
 
 ## Compile and check errors
 
 The CLI identifies lexer, parser, import and code-generation errors. When the diagnostic carries a line number that the CLI can find in the input, it prints the line and a caret at its first non-whitespace character. The caret locates the statement. A toolchain or link failure can instead report the external tool’s error and exit status.
+
+## Warnings
+
+A misspelled name on the left of `=` makes a new variable, so the program runs and gives a wrong result. `lumen check` and `lumen lint` point at it:
+
+```lumen
+fn sum(rows):
+    total = 0
+    for r in rows:
+        totl = total + r
+    return total
+```
+
+```text
+warning[W0001]: 'totl' is assigned but never read; did you mean 'total'? If not, call it '_totl'
+  --> sum.lm:4:9
+     4 |         totl = total + r
+       |         ^^^^
+```
+
+A warning does not change the exit status of `lumen check`. A name that starts with an underscore gets none, and neither does a `let` at the top level, which another file can read.
 
 ## Runtime errors
 
@@ -59,7 +81,7 @@ fn main():
 ```
 
 ```text
-runtime error[E0006]: index out of range
+runtime error[E0006]: index out of range: 9, but the list has 2 items
   --> helper.lm:2:5
      2 |     return xs[i]
        |     ^
@@ -85,7 +107,7 @@ The source line is also left out for a source file over 16 MiB and for an error 
 
 Its paths are relative to the directory the build ran in. The build stores them, along with the statement column of each line and a 4-byte hash of each file, in the executable. An executable never stores the full path of a source, which could reveal a user name. For a file outside that directory it stores the file name and at most the parent folder, such as `src/util.lm`, and leaves the folder out when it is a user's home directory. The source line of such a file therefore appears only when the program runs in the folder that the short path starts from. A build with `-g` is different: its debug information holds the full source directory, because debuggers need it. An error in a DLL gives the line without a file. Function names in the trace need Windows; on Linux the trace lists the C library's symbols.
 
-The compiler stores each function's name just before its entry point, and the runtime finds a frame's function through the executable's unwind table. Executables therefore stay stripped of symbols. Frames in the runtime, the C library and Windows are left out. The assembly backend lists every call, like `lumen run`. Optimized LLVM builds omit functions that were inlined into their callers or that ended in a tail call, so a trace can show fewer frames, but it always names `main`. Build with `LUMEN_NO_OPT=1` to keep a frame for every function that is not marked `@inline`.
+The compiler stores each function's name just before its entry point, and the runtime finds a frame's function through the executable's unwind table. Executables therefore stay stripped of symbols. Frames in the runtime, the C library and Windows are left out. The assembly backend lists every call, like `lumen run`. Optimized LLVM builds omit functions that were inlined into their callers or that ended in a tail call, so a trace can show fewer frames, but it always names `main`. Build with `LUMEN_NO_OPT=1` to keep a frame for every function that is not marked `@inline`. The line of the error is right either way, except in a function marked `@inline`: Lumen copies a one-line `@inline` function into its callers, and an error in it is reported at the call. Under `lumen run`, that saves the cost of a call in a hot loop.
 
 Set `LUMEN_BACKTRACE=full` to list every frame, including those outside Lumen code, as module+offset, with the function name where known; a debugger with matching symbols can resolve the rest. Set `LUMEN_NO_STACKTRACE=1` to suppress the trace.
 

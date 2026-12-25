@@ -5,7 +5,7 @@ lumen doctor
 lumen doctor --json
 ```
 
-The JSON report includes the compiler version, hosted target (`x86_64-pc-windows-gnu`), selected backend, and entries for GCC, `windres`, Clang and LLD. A found tool has `path`, `version` and `source` fields. A missing tool is `null`. The `ready` flag and process exit code reflect **GCC discovery**. Check the actual Clang and LLD entries to determine whether a forced LLVM build has its tools. For freestanding work, check QEMU or the Windows driver linker separately.
+The JSON report includes the compiler version, hosted target (`x86_64-pc-windows-gnu`), selected backend, and entries for GCC, `windres` (no longer used: Lumen writes icons itself), Clang and LLD. A found tool has `path`, `version` and `source` fields. A missing tool is `null`. The `ready` flag and process exit code reflect **GCC discovery**. Check the actual Clang and LLD entries to determine whether a forced LLVM build has its tools. For freestanding work, check QEMU or the Windows driver linker separately.
 
 ## Select a toolchain
 
@@ -14,7 +14,6 @@ The JSON report includes the compiler version, hosted target (`x86_64-pc-windows
 | Hosted LLVM executable or DLL | Windows GNU-target Clang, LLD, Windows headers and MinGW import libraries | `LUMEN_CLANG`, `LUMEN_LLD` |
 | Hosted assembly executable or DLL | MinGW-w64 GCC and its assembler and linker | `LUMEN_CC` |
 | Hosted static archive | One hosted compiler and GNU `ar` or `llvm-ar` | `LUMEN_AR` |
-| Windows icon on an assembly executable | `windres` | `LUMEN_WINDRES` |
 | Freestanding i686 ELF | Clang and an ELF-capable LLD | `LUMEN_CLANG` |
 | Freestanding Windows driver image | Clang and a COFF linker such as `lld-link` | `LUMEN_CLANG`, `LUMEN_LLD_LINK` |
 
@@ -37,7 +36,7 @@ Get-Content .\hello.exe.build.json
 Get-FileHash .\hello.exe -Algorithm SHA256
 ```
 
-`<output>.build.json` records the compiler version, target, backend, command-line flags after the source filename (except `--repro`), SHA-256 of the **entry source** and hashes of the listed artifacts. The toolchain section records the Clang version and path and the GCC version when available. Imported source files, optimizer environment variables and the embedded runtime have no separate hashes in this report.
+`<output>.build.json` records the compiler version, target, backend, command-line flags after the source filename (except `--repro`), SHA-256 of the **entry source** and hashes of the listed artifacts. The toolchain section records the Clang version and path and the GCC version when available. Imported source files, files packed with `fs.embed_text` or `fs.embed_bytes`, optimizer environment variables and the embedded runtime have no separate hashes in this report.
 
 The repository’s release lock records specific tool versions. It is a reference for comparing environments. To investigate different output hashes, compare source revisions, all imports, flags, environment settings and tool binaries alongside the reports. DLL builds request reproducible PE metadata, and i686 builds give the generated IR and startup assembly stable source names. [Release toolchain lock](https://github.com/JamesKnight0001/Lumen/blob/main/toolchain.lock)
 

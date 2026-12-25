@@ -8,17 +8,15 @@ A raw pointer refers to memory owned by the caller, the OS, or an explicit alloc
 
 Modules using contextual `pub` (`pub fn`, `pub struct`, `pub const`, `pub static`) are scoped to their module prefix so independent packages cannot collide, and private symbols cannot be called from outside. Legacy modules with no `pub` declarations keep all top-level items visible for backward compatibility. See [Imports and modules](/docs/imports).
 
-## Variables and map keys across engines
+## Map keys across engines
 
-Use `let` to declare new names. A bare assignment to an undeclared name creates a global in the interpreter and a slot in the current function in native builds. This affects which functions can see the name. [Variables](/docs/variables)
-
-Integers, whole-valued float aliases, strings, booleans and `nil` compare by value and make portable map keys. Lists, maps, functions, byte buffers and structs without an `__eq__` method compare by identity in every engine: `a == a` is true, and two separately built lists with the same items are different keys. Use a scalar ID when two equal collections need to find the same entry. [Maps](/docs/maps)
+Integers, whole-valued float aliases, strings, booleans and `nil` compare by value and make portable map keys. Lists, tuples and maps compare by their contents, with `==` and as map keys; a map stores a copy of such a key. Functions, byte buffers and structs without an `__eq__` method are equal only to themselves. [Maps](/docs/maps)
 
 ## Functions and native calls
 
 Named functions, anonymous functions and captured variables work in the hosted engines. Indirect calls through a function value and closures with captured variables work in the interpreter and both native backends; a nine-argument call through a function value and a six-argument closure with five captures give the same results in all three.
 
-Typed `extern "C"` scalar/pointer calls and `cffi.*` dynamic loading are implemented for the tree-walker and bytecode VM on x86-64 Linux and Windows. The new interpreter/VM callback bridge has passed the Linux fixture, but its Windows runtime gate is pending; callback support is not yet claimed across both platforms. Callback signatures allow up to eight integer, boolean, or pointer arguments in any mix and integer, boolean, pointer, or void results. Each arity and return class allows 64 registrations over the process lifetime. Floating-point callback signatures and worker-thread dispatch remain unsupported. [Calling C libraries](/docs/ffi)
+Typed `extern "C"` scalar/pointer calls and `cffi.*` dynamic loading are implemented for the tree-walker and bytecode VM on x86-64 Linux and Windows. So are callbacks. Callback signatures allow up to eight integer, boolean, or pointer arguments in any mix and integer, boolean, pointer, or void results. Each arity and return class allows 64 registrations over the process lifetime. Floating-point callback signatures and worker-thread dispatch remain unsupported. [Calling C libraries](/docs/ffi)
 
 A Lumen error or panic inside an interpreted callback is caught at the callback boundary instead of unwinding through C frames. The callback returns zero and `cffi.callback_error()` consumes the first pending message. Foreign-thread calls are rejected and counted in `cffi.callback_stats`. Floating-point callback signatures and worker-thread dispatch are unsupported. Native registrations must be disconnected before freeing the Lumen callback. [Calling C libraries](/docs/ffi)
 
@@ -32,7 +30,9 @@ Calls made at file scope behave as they do inside `fn main():` in the interprete
 
 ## Managed memory and concurrency
 
-The native runtime supports multi-threaded OS threads (`thread.spawn` / `join` with closures or raw `@nogc` functions), persistent fork-join (`parallel.for_range`), and synchronization primitives (`sync.mutex_*`, `spinlock_*`, `barrier_*`, `channel_*`), using thread-local (`LUMEN_TLS`) GC/arena/exception state with global table locks and `atomic.*` operations. Note that threads spawned directly from external C code (not via `thread.spawn`) should avoid calling into GC-allocating Lumen code without calling thread init; the interpreter and VM values are single-threaded, so `lumen run` executes a program that imports `thread` and calls `spawn` as a temporary native LLVM build (it needs the native toolchain; `LUMEN_RUN_NATIVE=0` keeps it in-process, where `thread.spawn` reports an error). [Memory management](/docs/memory) · [Systems and memory](/docs/systems-and-memory)
+The native runtime supports multi-threaded OS threads (`thread.spawn` / `join` with closures or raw `@nogc` functions), persistent fork-join (`parallel.for_range`), and synchronization primitives (`sync.mutex_*`, `spinlock_*`, `barrier_*`, `channel_*`), using thread-local (`LUMEN_TLS`) GC/arena/exception state with global table locks and `atomic.*` operations. The collector does not free shared objects while a thread stays inside a C function; the interpreter and VM values are single-threaded, so `lumen run` executes a program that imports `thread` and calls `spawn` as a temporary native LLVM build (it needs the native toolchain; `LUMEN_RUN_NATIVE=0` keeps it in-process, where `thread.spawn` reports an error). [Memory management](/docs/memory) · [Systems and memory](/docs/systems-and-memory)
+
+One tensor can be as large as the memory of the machine, on every engine. A larger one raises an error, and so does one that gets no memory. On Linux the system may end a program that uses more memory than is free, although each of its tensors fits. In a container the limit is still the memory of the whole machine. [Tensors](https://github.com/JamesKnight0001/Lumen/blob/main/docs/syntax/library.md#tensor)
 
 ## Target-specific behavior
 
